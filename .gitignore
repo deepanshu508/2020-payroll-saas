@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+
+# Build output
+.next/
+dist/
+out/
+build/
+*.tsbuildinfo
+next-env.d.ts
+
+# Environment (secrets) — keep the shared .env.example templates
+.env
+.env.*
+!.env.example
+
+# Database
+*.db
+*.sqlite
+dev.db
+dev.db-journal
+
+# Logs / OS
+*.log
+npm-debug.log*
+.DS_Store
+*.pem
+.vercel

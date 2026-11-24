@@ -1,0 +1,247 @@
+// Prisma schema for the 2020 Technologies multi-tenant HRMS & Payroll platform.
+// Runs out-of-the-box on SQLite; switch `provider` to "postgresql" for production.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------- Tenancy ----------------------------
+
+model Tenant {
+  id        String   @id @default(cuid())
+  name      String
+  domain    String   @unique
+  plan      String   @default("Enterprise")
+  seats     Int      @default(0)
+  maxSeats  Int      @default(250)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users     User[]
+  employees Employee[]
+  payrolls  PayrollRun[]
+  holidays  Holiday[]
+}
+
+model User {
+  id           String   @id @default(cuid())
+  tenantId     String
+  email        String   @unique
+  name         String
+  role         String   @default("HR_ADMIN") // HR_ADMIN | EMPLOYEE
+  passwordHash String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id])
+  employee Employee?
+
+  @@index([tenantId])
+}
+
+// ---------------------------- Core HR ----------------------------
+
+model Employee {
+  id             String   @id @default(cuid())
+  tenantId       String
+  employeeCode   String
+  firstName      String
+  lastName       String
+  email          String
+  phone          String
+  department     String
+  designation    String
+  manager        String?
+  location       String
+  employmentType String
+  status         String   @default("Active")
+  dateOfJoining  DateTime
+  dateOfBirth    DateTime
+  gender         String
+  address        String?
+  attendanceRate Float    @default(0)
+
+  // Statutory
+  pan        String?
+  uan        String?
+  esicNumber String?
+  pfNumber   String?
+  aadhaar    String?
+
+  // Bank
+  accountNumber String?
+  ifsc          String?
+  bankName      String?
+  accountHolder String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  userId String? @unique
+
+  tenant        Tenant         @relation(fields: [tenantId], references: [id])
+  user          User?          @relation(fields: [userId], references: [id])
+  salary        Salary?
+  leaveRequests LeaveRequest[]
+  attendance    Attendance[]
+
+  @@unique([tenantId, employeeCode])
+  @@index([tenantId])
+  @@index([tenantId, department])
+}
+
+model Salary {
+  id               String   @id @default(cuid())
+  employeeId       String   @unique
+  tenantId         String
+  basic            Float
+  hra              Float
+  specialAllowance Float
+  conveyance       Float
+  medicalAllowance Float
+  otherAllowance   Float
+  grossMonthly     Float
+  employerPf       Float    @default(0)
+  employerEsic     Float    @default(0)
+  annualCTC        Float
+  updatedAt        DateTime @updatedAt
+
+  employee Employee @relation(fields: [employeeId], references: [id])
+
+  @@index([tenantId])
+}
+
+model SalaryComponent {
+  id              String @id @default(cuid())
+  tenantId        String
+  name            String
+  type            String // earning | deduction | employer-contribution
+  calculationType String // fixed | percentage-of-basic | percentage-of-ctc | slab
+  value           Float
+  taxable         Boolean @default(true)
+  statutory       Boolean @default(false)
+
+  @@index([tenantId])
+}
+
+// ---------------------------- Time & Attendance ----------------------------
+
+model Attendance {
+  id             String   @id @default(cuid())
+  tenantId       String
+  employeeId     String
+  date           DateTime
+  clockIn        String?
+  clockOut       String?
+  status         String // Present | Late | Absent | Leave | Half Day
+  workHours      Float    @default(0)
+  overtimeHours  Float    @default(0)
+  shift          String   @default("General")
+  createdAt      DateTime @default(now())
+
+  employee Employee @relation(fields: [employeeId], references: [id])
+
+  @@unique([tenantId, employeeId, date])
+  @@index([tenantId, date])
+}
+
+model LeaveRequest {
+  id         String   @id @default(cuid())
+  tenantId   String
+  employeeId String
+  type       String // Earned Leave | Sick Leave | Casual Leave | Loss of Pay
+  from       DateTime
+  to         DateTime
+  days       Float
+  reason     String?
+  status     String   @default("Pending")
+  createdAt  DateTime @default(now())
+
+  employee Employee @relation(fields: [employeeId], references: [id])
+
+  @@index([tenantId, status])
+}
+
+model Holiday {
+  id       String   @id @default(cuid())
+  tenantId String
+  name     String
+  date     DateTime
+  state    String
+  type     String // National | State | Restricted
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId])
+}
+
+// ---------------------------- Payroll ----------------------------
+
+model PayrollRun {
+  id          String   @id @default(cuid())
+  tenantId    String
+  period      String
+  month       String
+  status      String   @default("Draft")
+  employees   Int      @default(0)
+  grossPay    Float    @default(0)
+  deductions  Float    @default(0)
+  netPay      Float    @default(0)
+  processedOn DateTime?
+  createdAt   DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, month])
+}
+
+model StatutoryFiling {
+  id       String   @id @default(cuid())
+  tenantId String
+  name     String
+  period   String
+  dueDate  DateTime
+  amount   Float
+  status   String   @default("Due")
+  createdAt DateTime @default(now())
+
+  @@index([tenantId])
+}
+
+model Expense {
+  id        String   @id @default(cuid())
+  tenantId  String
+  employeeId String
+  category  String
+  amount    Float
+  note      String?
+  status    String   @default("Pending")
+  date      DateTime
+  createdAt DateTime @default(now())
+
+  @@index([tenantId, status])
+}
+
+// ---------------------------- Audit Trail ----------------------------
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  tenantId    String
+  actorName   String
+  actorRole   String
+  action      String
+  entityType  String
+  entityId    String?
+  beforeState String?
+  afterState  String?
+  ipAddress   String?
+  createdAt   DateTime @default(now())
+
+  @@index([tenantId, createdAt])
+  @@index([tenantId, entityType])
+}
