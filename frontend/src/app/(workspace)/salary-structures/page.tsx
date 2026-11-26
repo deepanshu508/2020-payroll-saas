@@ -119,7 +119,7 @@ export default function SalaryStructuresPage() {
             <CardTitle>CTC breakup example</CardTitle>
           </CardHeader>
           <CardContent className="text-[12px] text-muted-foreground">
-            Basic 45% of CTC · HRA 40% of Basic · Special allowance balances the
+            Basic 50% of CTC · HRA 40% of Basic · Special allowance balances the
             gross. Employer contributions (PF 12%, ESIC 3.25%) are added on top
             of gross to derive CTC.
           </CardContent>

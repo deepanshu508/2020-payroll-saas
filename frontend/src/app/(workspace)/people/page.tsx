@@ -12,7 +12,7 @@ import {
   getSortedRowModel,
   useReactTable,
 } from "@tanstack/react-table";
-import { Search, Plus, Upload, ChevronDown, ChevronUp, ChevronsUpDown } from "lucide-react";
+import { Search, Plus, Upload, ChevronDown, ChevronUp, ChevronsUpDown, Pencil } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,6 +35,7 @@ import {
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { StatusPill } from "@/components/ui/status-pill";
 import { EmployeeDrawer } from "@/components/people/employee-drawer";
+import { EditEmployeeDialog } from "@/components/people/edit-employee-dialog";
 import { ImportCsvDialog } from "@/components/people/import-csv-dialog";
 import { EMPLOYEES } from "@/lib/data";
 import type { Employee } from "@/lib/types";
@@ -101,21 +102,23 @@ export default function PeoplePage() {
   const [selected, setSelected] = React.useState<Employee | null>(null);
   const [drawerOpen, setDrawerOpen] = React.useState(false);
   const [importOpen, setImportOpen] = React.useState(false);
+  const [editEmployee, setEditEmployee] = React.useState<Employee | null>(null);
+  const [editOpen, setEditOpen] = React.useState(false);
 
-  // Live fetch from the backend, with graceful fallback to seed data.
-  React.useEffect(() => {
-    let mounted = true;
+  const loadEmployees = React.useCallback(() => {
     apiFetch<{ data: any[] }>("/api/employees")
       .then((res) => {
-        if (mounted && res.data?.length) {
+        if (res.data?.length) {
           setData(res.data.map(mapApiEmployee));
         }
       })
       .catch(() => {});
-    return () => {
-      mounted = false;
-    };
   }, []);
+
+  // Live fetch from the backend, with graceful fallback to seed data.
+  React.useEffect(() => {
+    loadEmployees();
+  }, [loadEmployees]);
 
   const columns = React.useMemo<ColumnDef<Employee>[]>(
     () => [
@@ -191,6 +194,28 @@ export default function PeoplePage() {
         cell: ({ row }) => (
           <div className="text-right tabular-nums font-medium text-foreground">
             {formatINR(row.original.salary.annualCTC)}
+          </div>
+        ),
+      },
+      {
+        id: "actions",
+        header: () => <div className="text-right">Actions</div>,
+        enableSorting: false,
+        cell: ({ row }) => (
+          <div className="flex justify-end">
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7"
+              onClick={(e) => {
+                e.stopPropagation();
+                setEditEmployee(row.original);
+                setEditOpen(true);
+              }}
+            >
+              <Pencil className="h-3.5 w-3.5" strokeWidth={1.5} />
+              Edit
+            </Button>
           </div>
         ),
       },
@@ -317,7 +342,10 @@ export default function PeoplePage() {
                   return (
                     <TableHead
                       key={header.id}
-                      className={cn(header.column.id === "ctc" && "text-right")}
+                      className={cn(
+                        (header.column.id === "ctc" || header.column.id === "actions") &&
+                          "text-right"
+                      )}
                     >
                       {header.isPlaceholder ? null : header.column.getCanSort() ? (
                         <button
@@ -354,7 +382,10 @@ export default function PeoplePage() {
                   {row.getVisibleCells().map((cell) => (
                     <TableCell
                       key={cell.id}
-                      className={cn(cell.column.id === "ctc" && "text-right")}
+                      className={cn(
+                        (cell.column.id === "ctc" || cell.column.id === "actions") &&
+                          "text-right"
+                      )}
                     >
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}
                     </TableCell>
@@ -376,6 +407,12 @@ export default function PeoplePage() {
         employee={selected}
         open={drawerOpen}
         onOpenChange={setDrawerOpen}
+      />
+      <EditEmployeeDialog
+        employee={editEmployee}
+        open={editOpen}
+        onOpenChange={setEditOpen}
+        onSaved={loadEmployees}
       />
       <ImportCsvDialog
         open={importOpen}

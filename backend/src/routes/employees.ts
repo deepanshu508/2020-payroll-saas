@@ -34,6 +34,27 @@ function salaryFromCtc(ctc: number) {
   };
 }
 
+// Revised CTC structure used for salary revisions: Basic = 50% of CTC,
+// HRA = 40% of Basic, Special Allowance balances the gross, plus PF/ESIC.
+function salaryFromCtcRevision(ctc: number) {
+  const gross = Math.round(ctc / 12.5);
+  const basic = Math.round((ctc * 0.5) / 12);
+  const hra = Math.round(basic * 0.4);
+  const special = Math.max(0, gross - basic - hra - 1600 - 1250);
+  return {
+    basic,
+    hra,
+    specialAllowance: special,
+    conveyance: 1600,
+    medicalAllowance: 1250,
+    otherAllowance: 0,
+    grossMonthly: gross,
+    employerPf: Math.round(Math.min(basic, 15000) * 0.12),
+    employerEsic: gross <= 21000 ? Math.round(gross * 0.0325) : 0,
+    annualCTC: ctc,
+  };
+}
+
 // Auto-generate the next employee code (e.g. 2020-0220) for a tenant.
 async function codeInfo(tenantId: string) {
   const existing = await prisma.employee.findMany({
@@ -67,6 +88,24 @@ const onboardingSchema = z.object({
   ifsc: z.string().optional(),
   bankName: z.string().optional(),
   gender: z.string().optional().default("Not specified"),
+});
+
+// Partial update payload for the PATCH /api/employees/:id endpoint.
+const updateSchema = z.object({
+  firstName: z.string().min(1).optional(),
+  lastName: z.string().optional(),
+  name: z.string().optional(),
+  email: z.string().email("Invalid email").optional(),
+  phone: z.string().optional(),
+  department: z.string().optional(),
+  designation: z.string().optional(),
+  joiningDate: z.string().optional(),
+  status: z.string().optional(),
+  bankAccount: z.string().optional(),
+  ifsc: z.string().optional(),
+  pan: z.string().optional(),
+  uan: z.string().optional(),
+  ctc: z.coerce.number().positive("CTC must be positive").optional(),
 });
 
 // ---------------------------- Routes ----------------------------
@@ -250,22 +289,82 @@ router.get(
   })
 );
 
-// Update employee (KYC / profile / salary structure)
+// Update employee (profile / KYC / salary revision)
 router.patch(
   "/:id",
   asyncHandler(async (req, res) => {
     const tenantId = (req as any).tenantId as string;
     const actor = (req as any).actor;
+    const data = updateSchema.parse(req.body);
 
     const existing = await prisma.employee.findFirst({
       where: { id: req.params.id, tenantId },
+      include: { salary: true },
     });
     if (!existing) throw new HttpError(404, "Employee not found");
 
+    // Build the profile update object from the validated payload.
+    const profile: Record<string, any> = {};
+    if (data.firstName !== undefined) profile.firstName = data.firstName;
+    if (data.lastName !== undefined) profile.lastName = data.lastName;
+    if (data.name) {
+      const { firstName, lastName } = splitName(data.name);
+      profile.firstName = firstName;
+      profile.lastName = lastName;
+    }
+    if (data.email !== undefined) profile.email = data.email;
+    if (data.phone !== undefined) profile.phone = data.phone;
+    if (data.department !== undefined) profile.department = data.department;
+    if (data.designation !== undefined) profile.designation = data.designation;
+    if (data.status !== undefined) profile.status = data.status;
+    if (data.joiningDate !== undefined) profile.dateOfJoining = new Date(data.joiningDate);
+    if (data.pan !== undefined) profile.pan = data.pan;
+    if (data.uan !== undefined) profile.uan = data.uan;
+    if (data.bankAccount !== undefined) profile.accountNumber = data.bankAccount;
+    if (data.ifsc !== undefined) profile.ifsc = data.ifsc;
+
     const updated = await prisma.employee.update({
       where: { id: existing.id },
-      data: req.body ?? {},
+      data: profile,
     });
+
+    // Recalculate salary structure & log a revision when the CTC changes.
+    const beforeCtc = existing.salary?.annualCTC ?? 0;
+    let salary = existing.salary;
+
+    if (
+      data.ctc !== undefined &&
+      Math.round(data.ctc) !== Math.round(beforeCtc)
+    ) {
+      const structure = salaryFromCtcRevision(data.ctc);
+      salary = await prisma.salary.upsert({
+        where: { employeeId: existing.id },
+        update: structure,
+        create: { employeeId: existing.id, tenantId, ...structure },
+      });
+
+      await writeAudit({
+        tenantId,
+        actorName: actor.name,
+        actorRole: actor.role,
+        action: "SALARY_REVISED",
+        entityType: "Employee",
+        entityId: updated.id,
+        beforeState: {
+          annualCTC: beforeCtc,
+          grossMonthly: existing.salary?.grossMonthly ?? null,
+          basic: existing.salary?.basic ?? null,
+        },
+        afterState: {
+          annualCTC: structure.annualCTC,
+          grossMonthly: structure.grossMonthly,
+          basic: structure.basic,
+          hra: structure.hra,
+          specialAllowance: structure.specialAllowance,
+        },
+        ipAddress: clientIp(req),
+      });
+    }
 
     await writeAudit({
       tenantId,
@@ -287,7 +386,7 @@ router.patch(
       ipAddress: clientIp(req),
     });
 
-    res.json({ ok: true, data: updated });
+    res.json({ ok: true, data: { ...updated, salary } });
   })
 );
 
