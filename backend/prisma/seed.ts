@@ -1,5 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import { hashPassword } from "../src/lib/password";
+import { computeSalary } from "../src/lib/salary";
 
 const prisma = new PrismaClient();
 
@@ -25,22 +26,7 @@ type EmployeeSeed = {
 };
 
 function salaryFromCtc(ctc: number) {
-  const gross = Math.round(ctc / 12.5);
-  const basic = Math.round(gross * 0.45);
-  const hra = Math.round(basic * 0.4);
-  const special = gross - basic - hra - 1600 - 1250;
-  return {
-    basic,
-    hra,
-    specialAllowance: special > 0 ? special : 0,
-    conveyance: 1600,
-    medicalAllowance: 1250,
-    otherAllowance: 0,
-    grossMonthly: gross,
-    employerPf: Math.round(Math.min(basic, 15000) * 0.12),
-    employerEsic: gross <= 21000 ? Math.round(gross * 0.0325) : 0,
-    annualCTC: ctc,
-  };
+  return computeSalary(ctc);
 }
 
 const PRIMARY_EMPLOYEES: EmployeeSeed[] = [
@@ -141,6 +127,7 @@ async function seedTenant(
         ifsc: e.ifsc,
         bankName: e.bank,
         accountHolder: `${e.first} ${e.last}`,
+        annualCtc: e.ctc,
       },
     });
     employeeIdByCode[e.code] = emp.id;

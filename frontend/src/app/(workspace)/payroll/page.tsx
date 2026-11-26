@@ -48,16 +48,19 @@ export default function PayrollPage() {
   const [payslipsRun, setPayslipsRun] = React.useState<PayrollRun | null>(null);
   const [payslipsOpen, setPayslipsOpen] = React.useState(false);
 
+  const now = new Date();
+  const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const currentPeriod = now.toLocaleString("en-IN", { month: "long", year: "numeric" });
+
   const openPayslips = (run: PayrollRun) => {
     setPayslipsRun(run);
     setPayslipsOpen(true);
   };
 
-  React.useEffect(() => {
-    let mounted = true;
+  const loadRuns = React.useCallback(() => {
     apiFetch<{ data: any[] }>("/api/payroll")
       .then((res) => {
-        if (mounted && res.data?.length) {
+        if (res.data?.length) {
           setRuns(
             res.data.map((r) => ({
               id: r.id,
@@ -74,42 +77,42 @@ export default function PayrollPage() {
         }
       })
       .catch(() => {});
-    return () => {
-      mounted = false;
-    };
   }, []);
+
+  React.useEffect(() => {
+    loadRuns();
+  }, [loadRuns]);
 
   const runPayroll = async () => {
     setProcessing(true);
     try {
-      const draft = runs.find((r) => r.status === "Draft");
-      if (draft) {
-        await apiFetch(`/api/payroll/${draft.id}/status`, {
-          method: "PATCH",
-          body: JSON.stringify({ status: "Paid" }),
-        });
-      } else {
-        await apiFetch("/api/payroll", {
-          method: "POST",
-          body: JSON.stringify({ period: "November 2026", month: "2026-11" }),
-        });
-      }
-      toast("Payroll approved & disbursed");
-      setRuns((prev) =>
-        prev.map((r) =>
-          r.status === "Draft"
-            ? { ...r, status: "Paid", processedOn: new Date().toISOString().slice(0, 10) }
-            : r
-        )
-      );
+      // Upsert the run for the current month and persist payslips.
+      const res = await apiFetch<{ data: any; payslips: any[] }>("/api/payroll", {
+        method: "POST",
+        body: JSON.stringify({ period: currentPeriod, month: currentMonth }),
+      });
+      const run = res.data;
+      await apiFetch(`/api/payroll/${run.id}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: "Paid" }),
+      });
+      toast("Payroll processed — payslips generated");
+      loadRuns();
       setCompleted(true);
-      setPayslipsRun(
-        draft
-          ? { ...draft, status: "Paid", processedOn: new Date().toISOString().slice(0, 10) }
-          : runs.find((r) => r.status === "Paid") ?? runs[0]
-      );
-    } catch {
-      toast("Payroll disbursal failed — check backend", "error");
+      setPayslipsRun({
+        id: run.id,
+        period: run.period,
+        month: run.month,
+        status: "Paid",
+        employees: run.employees,
+        grossPay: run.grossPay,
+        deductions: run.deductions,
+        netPay: run.netPay,
+        processedOn: new Date().toISOString().slice(0, 10),
+      });
+      setPayslipsOpen(true);
+    } catch (e: any) {
+      toast(e?.message ?? "Payroll processing failed", "error");
     } finally {
       setProcessing(false);
     }
@@ -119,7 +122,7 @@ export default function PayrollPage() {
     <div>
       <PageHeader
         title="Run Payroll"
-        description="Process the November 2026 payroll cycle"
+        description={`Process the ${currentPeriod} payroll cycle`}
         actions={
           <Link href="/salary-structures">
             <Button variant="outline">Salary Structures</Button>

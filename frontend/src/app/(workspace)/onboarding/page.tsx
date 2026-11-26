@@ -9,9 +9,8 @@ import {
   UserPlus,
   Check,
   Loader2,
-  CheckCircle2,
-  Circle,
   FileText,
+  Wand2,
 } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
@@ -64,23 +63,135 @@ interface ParsedRow {
   uan: string;
   bankAccount: string;
   ifsc: string;
+  bankName: string;
+  employeeCode: string;
+  location: string;
   missing: string[];
+  autofills: string[];
 }
 
-const REQUIRED: { key: keyof Omit<ParsedRow, "missing">; label: string }[] = [
-  { key: "fullName", label: "Full Name" },
-  { key: "email", label: "Email" },
-  { key: "department", label: "Department" },
-  { key: "designation", label: "Designation" },
-  { key: "annualCtc", label: "CTC" },
-  { key: "joiningDate", label: "Joining Date" },
-  { key: "pan", label: "PAN" },
-  { key: "uan", label: "UAN" },
-];
+// Canonical column names the template/parser use (also recognised by the backend).
+const CANONICAL: Record<string, string[]> = {
+  fullName: ["full name", "name", "employee name", "employee"],
+  firstName: ["first name"],
+  lastName: ["last name"],
+  email: ["email", "work email", "mail", "e-mail", "email id"],
+  phone: ["phone", "mobile", "contact", "phone number", "mobile number"],
+  department: ["department", "dept", "team"],
+  designation: ["designation", "title", "role", "position", "designation/role"],
+  annualCtc: ["annual ctc", "ctc", "salary", "annual salary", "salary/ctc", "gross salary"],
+  joiningDate: ["joining date", "date of joining", "doj", "joining", "date of join"],
+  pan: ["pan", "pan number", "pan no"],
+  uan: ["uan", "uan number", "uan no"],
+  bankAccount: ["bank account", "account number", "bank account number", "account no", "account"],
+  ifsc: ["ifsc", "ifsc code", "bank ifsc"],
+  bankName: ["bank name", "bank"],
+  employeeCode: ["employee code", "emp code", "employee id", "code", "emp id"],
+  location: ["location", "city"],
+};
+
+function buildHeaderMap(headers: string[]): Record<string, string> {
+  const map: Record<string, string> = {};
+  for (const h of headers) {
+    const key = String(h).trim().toLowerCase();
+    for (const [field, aliases] of Object.entries(CANONICAL)) {
+      if (!map[field] && aliases.includes(key)) map[field] = h;
+    }
+  }
+  return map;
+}
+
+function parseCtcValue(v: unknown): number {
+  if (v === null || v === undefined) return 0;
+  if (typeof v === "number") return normalizeCtc(v);
+  const s = String(v).trim();
+  if (!s) return 0;
+  const lpa = s.match(/([\d.]+)\s*(lpa|lakh|lac)/i);
+  if (lpa) return Math.round(parseFloat(lpa[1]) * 100000);
+  const cleaned = s.replace(/[^0-9.]/g, "");
+  if (!cleaned) return 0;
+  return normalizeCtc(parseFloat(cleaned));
+}
+
+function normalizeCtc(n: number): number {
+  if (!isFinite(n) || n <= 0) return 0;
+  return Math.round(n < 100000 ? n * 12 : n);
+}
+
+function normalizeDate(v: any): string {
+  if (!v) return "";
+  if (v instanceof Date) {
+    const y = v.getFullYear();
+    const m = String(v.getMonth() + 1).padStart(2, "0");
+    const d = String(v.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+  if (typeof v === "number") {
+    const d = new Date(Math.round((v - 25569) * 86400 * 1000));
+    return d.toISOString().slice(0, 10);
+  }
+  return String(v).trim().slice(0, 10);
+}
+
+function parseRow(r: Record<string, any>, map: Record<string, string>): ParsedRow {
+  const get = (field: string) => {
+    const h = map[field];
+    return h ? String(r[h] ?? "").trim() : "";
+  };
+
+  const firstName = get("firstName");
+  const lastName = get("lastName");
+  const fullName =
+    get("fullName") || [firstName, lastName].filter(Boolean).join(" ").trim();
+
+  const email = get("email");
+  const phone = get("phone");
+  const department = get("department");
+  const designation = get("designation");
+  const annualCtc = parseCtcValue(get("annualCtc"));
+  const joiningDate = normalizeDate(get("joiningDate"));
+  const pan = get("pan");
+  const uan = get("uan");
+  const bankAccount = get("bankAccount");
+  const ifsc = get("ifsc");
+  const bankName = get("bankName");
+  const employeeCode = get("employeeCode");
+  const location = get("location");
+
+  const missing: string[] = [];
+  if (!fullName) missing.push("Full Name");
+
+  const autofills: string[] = [];
+  if (!email) autofills.push("Email");
+  if (!designation) autofills.push("Designation");
+  if (!department) autofills.push("Department");
+  if (!joiningDate) autofills.push("Joining Date");
+  if (!employeeCode) autofills.push("Employee Code");
+  if (!annualCtc) autofills.push("CTC");
+
+  return {
+    fullName,
+    email,
+    phone,
+    department,
+    designation,
+    annualCtc,
+    joiningDate,
+    pan,
+    uan,
+    bankAccount,
+    ifsc,
+    bankName,
+    employeeCode,
+    location,
+    missing,
+    autofills,
+  };
+}
 
 const TEMPLATE_HEADERS = [
   "Full Name",
-  "Work Email",
+  "Email",
   "Phone",
   "Department",
   "Designation",
@@ -90,20 +201,21 @@ const TEMPLATE_HEADERS = [
   "UAN",
   "Bank Account",
   "IFSC",
+  "Employee Code",
 ];
 
 const TEMPLATE_ROWS = [
-  ["Aditi Kapoor", "aditi.kapoor@2020technologies.in", "+91 98100 11223", "Engineering", "Frontend Engineer", 1400000, "2026-12-01", "ABCDK1234L", "101555123456", "XXXXXXX1234", "HDFC0001234"],
-  ["Rohan Malhotra", "rohan.malhotra@2020technologies.in", "+91 99870 22334", "Sales", "Account Executive", 960000, "2026-12-01", "BCDLR5678M", "101555234567", "XXXXXXX5678", "ICIC0000441"],
-  ["Sneha Kulkarni", "sneha.kulkarni@2020technologies.in", "+91 90290 33445", "Finance", "Finance Analyst", 1100000, "2026-12-01", "CDLSK9012N", "101555345678", "XXXXXXX9012", "SBIN0004455"],
+  ["Aditi Kapoor", "aditi.kapoor@2020technologies.in", "+91 98100 11223", "Engineering", "Frontend Engineer", 1400000, "2026-12-01", "ABCDK1234L", "101555123456", "XXXXXXX1234", "HDFC0001234", "2020-0220"],
+  ["Rohan Malhotra", "", "+91 99870 22334", "Sales", "", 960000, "2026-12-01", "", "", "XXXXXXX5678", "ICIC0000441", ""],
+  ["Sneha Kulkarni", "sneha.kulkarni@2020technologies.in", "", "", "Finance Analyst", "₹11,00,000", "", "CDLSK9012N", "101555345678", "XXXXXXX9012", "SBIN0004455", ""],
+  ["Vikram Chauhan", "", "+91 98110 55667", "Operations", "Operations Associate", "720000", "2026-12-05", "", "", "", "", ""],
 ];
 
-const SAMPLE_ROWS: Omit<ParsedRow, "missing">[] = [
-  { fullName: "Aditi Kapoor", email: "aditi.kapoor@2020technologies.in", phone: "+91 98100 11223", department: "Engineering", designation: "Frontend Engineer", annualCtc: 1400000, joiningDate: "2026-12-01", pan: "ABCDK1234L", uan: "101555123456", bankAccount: "XXXXXXX1234", ifsc: "HDFC0001234" },
-  { fullName: "Rohan Malhotra", email: "rohan.malhotra@2020technologies.in", phone: "+91 99870 22334", department: "Sales", designation: "Account Executive", annualCtc: 960000, joiningDate: "2026-12-01", pan: "BCDLR5678M", uan: "101555234567", bankAccount: "XXXXXXX5678", ifsc: "ICIC0000441" },
-  { fullName: "Sneha Kulkarni", email: "sneha.kulkarni@2020technologies.in", phone: "+91 90290 33445", department: "Finance", designation: "Finance Analyst", annualCtc: 1100000, joiningDate: "2026-12-01", pan: "CDLSK9012N", uan: "101555345678", bankAccount: "XXXXXXX9012", ifsc: "SBIN0004455" },
-  { fullName: "Vikram Chauhan", email: "vikram.chauhan@2020technologies.in", phone: "+91 98110 55667", department: "Operations", designation: "Operations Associate", annualCtc: 720000, joiningDate: "2026-12-05", pan: "DVCK4456P", uan: "101555456789", bankAccount: "XXXXXXX4456", ifsc: "UTIB0000231" },
-  { fullName: "Meera Nair", email: "meera.nair@2020technologies.in", phone: "+91 99880 77889", department: "Human Resources", designation: "HR Associate", annualCtc: 640000, joiningDate: "2026-12-05", pan: "EMNK7890Q", uan: "101555567890", bankAccount: "XXXXXXX7890", ifsc: "KKBK0000441" },
+const SAMPLE_ROWS: ParsedRow[] = [
+  { fullName: "Aditi Kapoor", email: "aditi.kapoor@2020technologies.in", phone: "+91 98100 11223", department: "Engineering", designation: "Frontend Engineer", annualCtc: 1400000, joiningDate: "2026-12-01", pan: "ABCDK1234L", uan: "101555123456", bankAccount: "XXXXXXX1234", ifsc: "HDFC0001234", bankName: "", employeeCode: "2020-0220", location: "Gurugram", missing: [], autofills: [] },
+  { fullName: "Rohan Malhotra", email: "", phone: "+91 99870 22334", department: "Sales", designation: "", annualCtc: 960000, joiningDate: "2026-12-01", pan: "", uan: "", bankAccount: "XXXXXXX5678", ifsc: "ICIC0000441", bankName: "", employeeCode: "", location: "Gurugram", missing: [], autofills: ["Email", "Designation"] },
+  { fullName: "Sneha Kulkarni", email: "sneha.kulkarni@2020technologies.in", phone: "", department: "", designation: "Finance Analyst", annualCtc: 1100000, joiningDate: "", pan: "CDLSK9012N", uan: "101555345678", bankAccount: "XXXXXXX9012", ifsc: "SBIN0004455", bankName: "", employeeCode: "", location: "Gurugram", missing: [], autofills: ["Department", "Joining Date", "Employee Code"] },
+  { fullName: "Vikram Chauhan", email: "", phone: "+91 98110 55667", department: "Operations", designation: "Operations Associate", annualCtc: 720000, joiningDate: "2026-12-05", pan: "", uan: "", bankAccount: "", ifsc: "", bankName: "", employeeCode: "", location: "Gurugram", missing: [], autofills: ["Email", "Employee Code"] },
 ];
 
 const EMPTY_FORM = {
@@ -120,37 +232,6 @@ const EMPTY_FORM = {
   bankAccount: "",
   ifsc: "",
 };
-
-function normalizeDate(v: any): string {
-  if (!v) return "";
-  if (v instanceof Date) {
-    const y = v.getFullYear();
-    const m = String(v.getMonth() + 1).padStart(2, "0");
-    const d = String(v.getDate()).padStart(2, "0");
-    return `${y}-${m}-${d}`;
-  }
-  if (typeof v === "number") {
-    const d = new Date(Math.round((v - 25569) * 86400 * 1000));
-    return d.toISOString().slice(0, 10);
-  }
-  return String(v).slice(0, 10);
-}
-
-function validateRow(r: Omit<ParsedRow, "missing">): string[] {
-  const missing: string[] = [];
-  for (const f of REQUIRED) {
-    const val = r[f.key] as any;
-    if (
-      val === undefined ||
-      val === null ||
-      val === "" ||
-      (typeof val === "number" && (isNaN(val) || val <= 0))
-    ) {
-      missing.push(f.label);
-    }
-  }
-  return missing;
-}
 
 export default function OnboardingPage() {
   const [mode, setMode] = React.useState<"upload" | "single">("upload");
@@ -179,7 +260,7 @@ export default function OnboardingPage() {
     } catch {}
   }, []);
 
-  const validRows = rows.filter((r) => r.missing.length === 0);
+  const importableRows = rows.filter((r) => r.fullName);
 
   const setFormField = (key: keyof typeof EMPTY_FORM, value: string) =>
     setForm((f) => ({ ...f, [key]: value }));
@@ -196,23 +277,12 @@ export default function OnboardingPage() {
     const wb = XLSX.read(buf, { type: "array", cellDates: true });
     const ws = wb.Sheets[wb.SheetNames[0]];
     const json = XLSX.utils.sheet_to_json<any>(ws, { defval: "" });
-    const parsed = json.map((r: any) => {
-      const base = {
-        fullName: String(r["Full Name"] ?? "").trim(),
-        email: String(r["Work Email"] ?? "").trim(),
-        phone: String(r["Phone"] ?? "").trim(),
-        department: String(r["Department"] ?? "").trim(),
-        designation: String(r["Designation"] ?? "").trim(),
-        annualCtc: Number(r["Annual CTC"] ?? 0),
-        joiningDate: normalizeDate(r["Joining Date"]),
-        pan: String(r["PAN"] ?? "").trim(),
-        uan: String(r["UAN"] ?? "").trim(),
-        bankAccount: String(r["Bank Account"] ?? "").trim(),
-        ifsc: String(r["IFSC"] ?? "").trim(),
-      };
-      return { ...base, missing: validateRow(base) };
-    });
-    setRows(parsed);
+    if (!json.length) {
+      toast("No rows found in file", "error");
+      return;
+    }
+    const headerMap = buildHeaderMap(Object.keys(json[0] ?? {}));
+    setRows(json.map((r: any) => parseRow(r, headerMap)));
     setFileName(file.name);
   };
 
@@ -229,15 +299,30 @@ export default function OnboardingPage() {
   };
 
   const loadSample = () => {
-    setRows(SAMPLE_ROWS.map((r) => ({ ...r, missing: validateRow(r) })));
-    setFileName("sample-5-employees.xlsx");
+    setRows(SAMPLE_ROWS);
+    setFileName("sample-employees.xlsx");
   };
 
   const importBulk = async () => {
-    if (validRows.length === 0) return;
+    if (importableRows.length === 0) return;
     setImporting(true);
     try {
-      const payload = validRows.map(({ missing, ...rest }) => rest);
+      const payload = importableRows.map((r) => ({
+        fullName: r.fullName,
+        email: r.email,
+        phone: r.phone,
+        department: r.department,
+        designation: r.designation,
+        annualCtc: r.annualCtc,
+        joiningDate: r.joiningDate,
+        location: r.location,
+        pan: r.pan,
+        uan: r.uan,
+        bankAccount: r.bankAccount,
+        ifsc: r.ifsc,
+        bankName: r.bankName,
+        employeeCode: r.employeeCode,
+      }));
       const res = await apiFetch<{ importedCount: number; employees: any[] }>(
         "/api/employees/bulk",
         { method: "POST", body: JSON.stringify({ employees: payload }) }
@@ -245,12 +330,12 @@ export default function OnboardingPage() {
       toast(`Imported ${res.importedCount} employees to workspace`);
       setHires((h) => [
         ...h,
-        ...validRows.map((r, i) => ({
+        ...importableRows.map((r, i) => ({
           id: `imp-${Date.now()}-${i}`,
           name: r.fullName,
           email: r.email,
-          department: r.department,
-          designation: r.designation,
+          department: r.department || "General",
+          designation: r.designation || "Executive",
           ctc: r.annualCtc,
           stage: 3,
         })),
@@ -264,19 +349,7 @@ export default function OnboardingPage() {
     }
   };
 
-  const formMissing = validateRow({
-    fullName: form.fullName,
-    email: form.email,
-    phone: form.phone,
-    department: form.department,
-    designation: form.designation,
-    annualCtc: Number(form.annualCtc) || 0,
-    joiningDate: form.joiningDate,
-    pan: form.pan,
-    uan: form.uan,
-    bankAccount: form.bankAccount,
-    ifsc: form.ifsc,
-  });
+  const formMissing = form.fullName.trim() ? [] : ["Full Name"];
 
   const addSingle = async () => {
     if (formMissing.length > 0) {
@@ -287,7 +360,7 @@ export default function OnboardingPage() {
     try {
       const res = await apiFetch<{ data: any }>("/api/employees", {
         method: "POST",
-        body: JSON.stringify({ ...form, annualCtc: Number(form.annualCtc) }),
+        body: JSON.stringify({ ...form, annualCtc: Number(form.annualCtc) || 0 }),
       });
       toast(`${form.fullName} onboarded & synced to Payroll`);
       setHires((h) => [
@@ -298,7 +371,7 @@ export default function OnboardingPage() {
           email: form.email,
           department: form.department,
           designation: form.designation,
-          ctc: Number(form.annualCtc),
+          ctc: Number(form.annualCtc) || 0,
           stage: 3,
         },
       ]);
@@ -395,20 +468,21 @@ export default function OnboardingPage() {
                     </label>
                   </div>
                   <div className="text-[11px] text-muted-foreground">
-                    Supports .xlsx, .xls and .csv
+                    Columns are auto-detected. Missing fields (Email, Designation, Phone,
+                    Joining Date) are filled in automatically.
                   </div>
                   <button
                     onClick={loadSample}
                     className="mt-1 text-[12px] font-medium text-accent hover:underline"
                   >
-                    Load Sample 5 Employees (1-Click Demo)
+                    Load Sample Employees (1-Click Demo)
                   </button>
                 </div>
 
                 {fileName && (
                   <div className="flex items-center gap-2 text-[12px] text-muted-foreground">
                     <FileText className="h-3.5 w-3.5" strokeWidth={1.5} />
-                    {fileName} · {rows.length} rows · {validRows.length} valid
+                    {fileName} · {rows.length} rows · {importableRows.length} importable
                   </div>
                 )}
 
@@ -422,7 +496,7 @@ export default function OnboardingPage() {
                           <TableHead>Department</TableHead>
                           <TableHead>Designation</TableHead>
                           <TableHead className="text-right">CTC</TableHead>
-                          <TableHead>Validation</TableHead>
+                          <TableHead>Status</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -430,18 +504,29 @@ export default function OnboardingPage() {
                           <TableRow key={i}>
                             <TableCell>
                               <div className="text-[13px] font-medium">{r.fullName || "—"}</div>
-                              <div className="text-[11px] text-muted-foreground">{r.email || "—"}</div>
+                              <div className="text-[11px] text-muted-foreground">
+                                {r.email || "auto email"}
+                              </div>
                             </TableCell>
-                            <TableCell className="text-muted-foreground">{r.department || "—"}</TableCell>
-                            <TableCell className="text-muted-foreground">{r.designation || "—"}</TableCell>
+                            <TableCell className="text-muted-foreground">
+                              {r.department || "General"}
+                            </TableCell>
+                            <TableCell className="text-muted-foreground">
+                              {r.designation || "Executive"}
+                            </TableCell>
                             <TableCell className="text-right tabular-nums">
                               {r.annualCtc ? `₹${r.annualCtc.toLocaleString("en-IN")}` : "—"}
                             </TableCell>
                             <TableCell>
-                              {r.missing.length === 0 ? (
-                                <Badge variant="success">Valid</Badge>
-                              ) : (
+                              {r.missing.length > 0 ? (
                                 <Badge variant="warning">{r.missing.length} missing</Badge>
+                              ) : r.autofills.length > 0 ? (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#1D4ED8]">
+                                  <Wand2 className="h-3 w-3" strokeWidth={1.5} />
+                                  Auto-fill {r.autofills.length}
+                                </span>
+                              ) : (
+                                <Badge variant="success">Ready</Badge>
                               )}
                             </TableCell>
                           </TableRow>
@@ -454,7 +539,7 @@ export default function OnboardingPage() {
                 {rows.length > 0 && (
                   <Button
                     className="w-full"
-                    disabled={validRows.length === 0 || importing}
+                    disabled={importableRows.length === 0 || importing}
                     onClick={importBulk}
                   >
                     {importing ? (
@@ -462,7 +547,7 @@ export default function OnboardingPage() {
                     ) : (
                       <Upload className="h-4 w-4" strokeWidth={1.5} />
                     )}
-                    Import {validRows.length} Employee{validRows.length === 1 ? "" : "s"} to Workspace
+                    Import {importableRows.length} Employee{importableRows.length === 1 ? "" : "s"} to Workspace
                   </Button>
                 )}
               </CardContent>
@@ -480,8 +565,8 @@ export default function OnboardingPage() {
                   <Field label="Full name">
                     <Input value={form.fullName} onChange={(e) => setFormField("fullName", e.target.value)} placeholder="e.g. Aditi Kapoor" />
                   </Field>
-                  <Field label="Work email">
-                    <Input type="email" value={form.email} onChange={(e) => setFormField("email", e.target.value)} placeholder="aditi@2020technologies.in" />
+                  <Field label="Work email (optional)">
+                    <Input type="email" value={form.email} onChange={(e) => setFormField("email", e.target.value)} placeholder="auto-generated if blank" />
                   </Field>
                   <Field label="Phone">
                     <Input value={form.phone} onChange={(e) => setFormField("phone", e.target.value)} placeholder="+91 98XXX XXXXX" />

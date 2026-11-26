@@ -2,6 +2,7 @@ import { Router } from "express";
 import { prisma } from "../lib/prisma";
 import { asyncHandler, HttpError } from "../middleware/error";
 import { writeAudit, clientIp } from "../lib/audit";
+import { computeSalary, parseCtc, slugify } from "../lib/salary";
 import { z } from "zod";
 
 const router = Router();
@@ -14,45 +15,109 @@ function splitName(fullName: string): { firstName: string; lastName: string } {
   return { firstName: parts[0], lastName: parts.slice(1).join(" ") };
 }
 
-// Derive a default CTC salary structure (Basic 45%, HRA 40% of basic, etc.)
-function salaryFromCtc(ctc: number) {
-  const gross = Math.round(ctc / 12.5);
-  const basic = Math.round(gross * 0.45);
-  const hra = Math.round(basic * 0.4);
-  const special = Math.max(0, gross - basic - hra - 1600 - 1250);
+function str(v: unknown): string {
+  if (v === null || v === undefined) return "";
+  return String(v).trim();
+}
+
+// First non-empty value across a list of aliased column names.
+function pick(row: Record<string, any>, keys: string[]): string {
+  for (const k of keys) {
+    const v = str(row[k]);
+    if (v) return v;
+  }
+  return "";
+}
+
+// Normalize a loose joining-date value (ISO, dd/mm/yyyy, Excel serial, etc.).
+function parseDate(v: string): Date {
+  if (!v) return new Date();
+  const n = Number(v);
+  if (n > 20000 && n < 60000) {
+    return new Date(Math.round((n - 25569) * 86400 * 1000));
+  }
+  const direct = new Date(v);
+  if (!isNaN(direct.getTime())) return direct;
+  const m = v.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})$/);
+  if (m) {
+    const dd = Number(m[1]);
+    const mm = Number(m[2]);
+    const yy = Number(m[3]);
+    const year = yy < 100 ? 2000 + yy : yy;
+    const dt = new Date(year, mm - 1, dd);
+    if (!isNaN(dt.getTime())) return dt;
+  }
+  return new Date();
+}
+
+type OnboardRow = {
+  fullName: string;
+  email: string;
+  phone: string;
+  department: string;
+  designation: string;
+  annualCtc: number;
+  joiningDate: string;
+  location: string;
+  pan: string;
+  uan: string;
+  esicNumber: string;
+  pfNumber: string;
+  aadhaar: string;
+  bankAccount: string;
+  ifsc: string;
+  bankName: string;
+  gender: string;
+  employeeCode: string;
+};
+
+// Flexible, auto-healing normalization of a raw Excel/CSV row. Only the name is
+// mandatory; every other field is defaulted cleanly when blank.
+function normalizeRow(row: unknown): OnboardRow | null {
+  const obj = (row && typeof row === "object" ? row : {}) as Record<string, any>;
+  const fullName = pick(obj, [
+    "fullName", "Full Name", "name", "Name",
+    "employeeName", "Employee Name", "employee", "Employee",
+  ]);
+  if (!fullName) return null;
+
   return {
-    basic,
-    hra,
-    specialAllowance: special,
-    conveyance: 1600,
-    medicalAllowance: 1250,
-    otherAllowance: 0,
-    grossMonthly: gross,
-    employerPf: Math.round(Math.min(basic, 15000) * 0.12),
-    employerEsic: gross <= 21000 ? Math.round(gross * 0.0325) : 0,
-    annualCTC: ctc,
+    fullName,
+    email: pick(obj, ["email", "Email", "workEmail", "Work Email", "mail", "Mail"]),
+    phone: pick(obj, ["phone", "Phone", "mobile", "Mobile", "contact", "Contact"]),
+    department: pick(obj, ["department", "Department", "dept", "Dept", "team", "Team"]) || "General",
+    designation:
+      pick(obj, ["designation", "Designation", "title", "Title", "role", "Role", "position", "Position"]) ||
+      "Executive",
+    annualCtc: parseCtc(
+      pick(obj, [
+        "annualCtc", "Annual CTC", "ctc", "CTC",
+        "annualSalary", "Annual Salary", "salary", "Salary",
+        "monthlySalary", "Monthly Salary", "gross", "Gross",
+      ])
+    ),
+    joiningDate: pick(obj, [
+      "joiningDate", "Joining Date", "dateOfJoining", "Date of Joining",
+      "doj", "DOJ", "joining", "Joining",
+    ]),
+    location: pick(obj, ["location", "Location", "city", "City"]) || "Gurugram",
+    pan: pick(obj, ["pan", "PAN", "panNumber", "Pan Number"]),
+    uan: pick(obj, ["uan", "UAN", "uanNumber", "Uan Number"]),
+    esicNumber: pick(obj, ["esicNumber", "ESIC Number", "esic", "ESIC"]),
+    pfNumber: pick(obj, ["pfNumber", "PF Number", "pf", "PF"]),
+    aadhaar: pick(obj, ["aadhaar", "Aadhaar", "aadhaarNumber", "Aadhaar Number"]),
+    bankAccount: pick(obj, ["bankAccount", "Bank Account", "accountNumber", "Account Number", "account", "Account"]),
+    ifsc: pick(obj, ["ifsc", "IFSC"]),
+    bankName: pick(obj, ["bankName", "Bank Name", "bank", "Bank"]),
+    gender: pick(obj, ["gender", "Gender"]) || "Not specified",
+    employeeCode: pick(obj, ["employeeCode", "Employee Code", "empCode", "Emp Code", "code", "Code"]),
   };
 }
 
-// Revised CTC structure used for salary revisions: Basic = 50% of CTC,
-// HRA = 40% of Basic, Special Allowance balances the gross, plus PF/ESIC.
-function salaryFromCtcRevision(ctc: number) {
-  const gross = Math.round(ctc / 12.5);
-  const basic = Math.round((ctc * 0.5) / 12);
-  const hra = Math.round(basic * 0.4);
-  const special = Math.max(0, gross - basic - hra - 1600 - 1250);
-  return {
-    basic,
-    hra,
-    specialAllowance: special,
-    conveyance: 1600,
-    medicalAllowance: 1250,
-    otherAllowance: 0,
-    grossMonthly: gross,
-    employerPf: Math.round(Math.min(basic, 15000) * 0.12),
-    employerEsic: gross <= 21000 ? Math.round(gross * 0.0325) : 0,
-    annualCTC: ctc,
-  };
+function buildEmail(name: string, seq: number, domain: string) {
+  const slug = slugify(name) || "employee";
+  const cleanDomain = (domain || "company.in").replace(/^https?:\/\//, "");
+  return `${slug}.${seq}@${cleanDomain}`;
 }
 
 // Auto-generate the next employee code (e.g. 2020-0220) for a tenant.
@@ -61,8 +126,8 @@ async function codeInfo(tenantId: string) {
     where: { tenantId },
     select: { employeeCode: true },
   });
-  const first = existing[0]?.employeeCode ?? "2020-0000";
-  const prefix = first.replace(/\d+$/, "") || "2020-";
+  const first = existing[0]?.employeeCode ?? "EMP-0000";
+  const prefix = first.replace(/\d+$/, "") || "EMP-";
   let max = 0;
   for (const e of existing) {
     const m = e.employeeCode.match(/(\d+)$/);
@@ -70,25 +135,6 @@ async function codeInfo(tenantId: string) {
   }
   return { prefix, max };
 }
-
-// Shared onboarding payload schema (single + bulk rows).
-const onboardingSchema = z.object({
-  fullName: z.string().min(1, "Full name is required"),
-  email: z.string().email("Invalid email"),
-  phone: z.string().optional().default(""),
-  department: z.string().min(1, "Department is required"),
-  designation: z.string().min(1, "Designation is required"),
-  annualCtc: z.coerce.number().positive("CTC must be positive"),
-  joiningDate: z.string().min(1, "Joining date is required"),
-  location: z.string().optional().default("Gurugram"),
-  pan: z.string().min(1, "PAN is required"),
-  uan: z.string().min(1, "UAN is required"),
-  esicNumber: z.string().optional(),
-  bankAccount: z.string().optional(),
-  ifsc: z.string().optional(),
-  bankName: z.string().optional(),
-  gender: z.string().optional().default("Not specified"),
-});
 
 // Partial update payload for the PATCH /api/employees/:id endpoint.
 const updateSchema = z.object({
@@ -146,46 +192,54 @@ router.post(
   "/bulk",
   asyncHandler(async (req, res) => {
     const tenantId = (req as any).tenantId as string;
+    const tenant = (req as any).tenant;
     const actor = (req as any).actor;
 
-    const { employees } = z
-      .object({ employees: z.array(onboardingSchema).min(1) })
-      .parse(req.body);
+    const raw = z
+      .object({ employees: z.array(z.any()).min(1) })
+      .parse(req.body).employees;
 
     const created = await prisma.$transaction(async (tx) => {
       const info = await codeInfo(tenantId);
       let seq = info.max;
       const out: any[] = [];
 
-      for (const row of employees) {
+      for (const rawRow of raw) {
+        const row = normalizeRow(rawRow);
+        if (!row) continue; // row with no name → skip silently
+
         seq += 1;
+        const code = row.employeeCode || `${info.prefix}${String(seq).padStart(4, "0")}`;
+        const email = row.email || buildEmail(row.fullName, seq, tenant?.domain);
         const { firstName, lastName } = splitName(row.fullName);
-        const salary = salaryFromCtc(row.annualCtc);
+        const salary = computeSalary(row.annualCtc);
 
         const employee = await tx.employee.create({
           data: {
             tenantId,
-            employeeCode: `${info.prefix}${String(seq).padStart(4, "0")}`,
+            employeeCode: code,
             firstName,
             lastName,
-            email: row.email,
+            email,
             phone: row.phone,
             department: row.department,
             designation: row.designation,
             location: row.location,
             employmentType: "Full-time",
             status: "Active",
-            dateOfJoining: new Date(row.joiningDate),
+            dateOfJoining: parseDate(row.joiningDate),
             dateOfBirth: new Date("1995-01-01"),
             gender: row.gender,
-            pan: row.pan,
-            uan: row.uan,
-            esicNumber: row.esicNumber ?? null,
-            pfNumber: null,
-            bankName: row.bankName ?? null,
-            accountNumber: row.bankAccount ?? null,
-            ifsc: row.ifsc ?? null,
+            pan: row.pan || null,
+            uan: row.uan || null,
+            esicNumber: row.esicNumber || null,
+            pfNumber: row.pfNumber || null,
+            aadhaar: row.aadhaar || null,
+            bankName: row.bankName || null,
+            accountNumber: row.bankAccount || null,
+            ifsc: row.ifsc || null,
             accountHolder: row.fullName,
+            annualCtc: row.annualCtc,
           },
         });
 
@@ -206,7 +260,7 @@ router.post(
       action: "EMPLOYEES_BULK_ONBOARDED",
       entityType: "Employee",
       entityId: created.map((e) => e.id).join(","),
-      afterState: { importedCount: created.length },
+      afterState: { importedCount: created.length, receivedCount: raw.length },
       ipAddress: clientIp(req),
     });
 
@@ -219,36 +273,45 @@ router.post(
   "/",
   asyncHandler(async (req, res) => {
     const tenantId = (req as any).tenantId as string;
+    const tenant = (req as any).tenant;
     const actor = (req as any).actor;
-    const data = onboardingSchema.parse(req.body);
+
+    const row = normalizeRow(req.body);
+    if (!row) throw new HttpError(400, "Full name is required");
 
     const { prefix, max } = await codeInfo(tenantId);
-    const { firstName, lastName } = splitName(data.fullName);
-    const salary = salaryFromCtc(data.annualCtc);
+    const seq = max + 1;
+    const code = row.employeeCode || `${prefix}${String(seq).padStart(4, "0")}`;
+    const email = row.email || buildEmail(row.fullName, seq, tenant?.domain);
+    const { firstName, lastName } = splitName(row.fullName);
+    const salary = computeSalary(row.annualCtc);
 
     const employee = await prisma.employee.create({
       data: {
         tenantId,
-        employeeCode: `${prefix}${String(max + 1).padStart(4, "0")}`,
+        employeeCode: code,
         firstName,
         lastName,
-        email: data.email,
-        phone: data.phone,
-        department: data.department,
-        designation: data.designation,
-        location: data.location,
+        email,
+        phone: row.phone,
+        department: row.department,
+        designation: row.designation,
+        location: row.location,
         employmentType: "Full-time",
         status: "Active",
-        dateOfJoining: new Date(data.joiningDate),
+        dateOfJoining: parseDate(row.joiningDate),
         dateOfBirth: new Date("1995-01-01"),
-        gender: data.gender,
-        pan: data.pan,
-        uan: data.uan,
-        esicNumber: data.esicNumber ?? null,
-        bankName: data.bankName ?? null,
-        accountNumber: data.bankAccount ?? null,
-        ifsc: data.ifsc ?? null,
-        accountHolder: data.fullName,
+        gender: row.gender,
+        pan: row.pan || null,
+        uan: row.uan || null,
+        esicNumber: row.esicNumber || null,
+        pfNumber: row.pfNumber || null,
+        aadhaar: row.aadhaar || null,
+        bankName: row.bankName || null,
+        accountNumber: row.bankAccount || null,
+        ifsc: row.ifsc || null,
+        accountHolder: row.fullName,
+        annualCtc: row.annualCtc,
       },
     });
 
@@ -266,7 +329,7 @@ router.post(
       afterState: {
         name: `${employee.firstName} ${employee.lastName}`,
         code: employee.employeeCode,
-        annualCtc: data.annualCtc,
+        annualCtc: row.annualCtc,
       },
       ipAddress: clientIp(req),
     });
@@ -329,18 +392,22 @@ router.patch(
     });
 
     // Recalculate salary structure & log a revision when the CTC changes.
-    const beforeCtc = existing.salary?.annualCTC ?? 0;
+    const beforeCtc = existing.salary?.annualCTC ?? existing.annualCtc ?? 0;
     let salary = existing.salary;
 
     if (
       data.ctc !== undefined &&
       Math.round(data.ctc) !== Math.round(beforeCtc)
     ) {
-      const structure = salaryFromCtcRevision(data.ctc);
+      const structure = computeSalary(data.ctc);
       salary = await prisma.salary.upsert({
         where: { employeeId: existing.id },
         update: structure,
         create: { employeeId: existing.id, tenantId, ...structure },
+      });
+      await prisma.employee.update({
+        where: { id: existing.id },
+        data: { annualCtc: data.ctc },
       });
 
       await writeAudit({
@@ -401,7 +468,14 @@ router.delete(
     });
     if (!existing) throw new HttpError(404, "Employee not found");
 
-    await prisma.employee.delete({ where: { id: existing.id } });
+    // Delete related records first so offboarding never trips FK constraints.
+    await prisma.$transaction(async (tx) => {
+      await tx.payslip.deleteMany({ where: { employeeId: existing.id } });
+      await tx.attendance.deleteMany({ where: { employeeId: existing.id } });
+      await tx.leaveRequest.deleteMany({ where: { employeeId: existing.id } });
+      await tx.salary.deleteMany({ where: { employeeId: existing.id } });
+      await tx.employee.delete({ where: { id: existing.id } });
+    });
 
     await writeAudit({
       tenantId,

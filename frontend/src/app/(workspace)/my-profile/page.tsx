@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Save } from "lucide-react";
+import { Save, Download, Eye, FileText } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,8 +9,23 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { CURRENT_USER } from "@/lib/data";
+import type { Payslip } from "@/lib/types";
+import { formatINR } from "@/lib/format";
+import { apiFetch } from "@/lib/api";
+import { SalarySlipModal } from "@/components/payroll/salary-slip-modal";
+import { downloadPayslipPdf } from "@/lib/pdf";
 
 export default function MyProfilePage() {
+  const [payslips, setPayslips] = React.useState<Payslip[]>([]);
+  const [selected, setSelected] = React.useState<Payslip | null>(null);
+  const [slipOpen, setSlipOpen] = React.useState(false);
+
+  React.useEffect(() => {
+    apiFetch<{ data: Payslip[] }>("/api/payroll/mine/payslips")
+      .then((res) => setPayslips(res.data ?? []))
+      .catch(() => setPayslips([]));
+  }, []);
+
   return (
     <div>
       <PageHeader
@@ -65,6 +80,65 @@ export default function MyProfilePage() {
           </CardContent>
         </Card>
       </div>
+
+      <Card className="mt-4">
+        <CardHeader className="flex-row items-center justify-between space-y-0 pb-3">
+          <CardTitle className="flex items-center gap-1.5">
+            <FileText className="h-4 w-4 text-muted-foreground" strokeWidth={1.5} />
+            My Payslips
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {payslips.length === 0 ? (
+            <p className="py-6 text-center text-[12px] text-muted-foreground">
+              No payslips yet.
+            </p>
+          ) : (
+            <div className="divide-y divide-slate-200">
+              {payslips.map((p) => (
+                <div key={p.id ?? p.employeeId} className="flex items-center justify-between py-2.5">
+                  <div>
+                    <div className="text-[13px] font-medium">{p.period ?? "Payslip"}</div>
+                    <div className="text-[11px] text-muted-foreground">
+                      Net {formatINR(p.netPay)}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7"
+                      title="Download PDF"
+                      onClick={() => downloadPayslipPdf(p, p.period ?? "")}
+                    >
+                      <Download className="h-3.5 w-3.5" strokeWidth={1.5} />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 text-accent hover:bg-[#EFF6FF]"
+                      onClick={() => {
+                        setSelected(p);
+                        setSlipOpen(true);
+                      }}
+                    >
+                      <Eye className="h-3.5 w-3.5" strokeWidth={1.5} />
+                      View
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <SalarySlipModal
+        payslip={selected}
+        period={selected?.period ?? ""}
+        open={slipOpen}
+        onOpenChange={setSlipOpen}
+      />
     </div>
   );
 }

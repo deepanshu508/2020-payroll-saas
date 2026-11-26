@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Download, Mail, Loader2, Eye, FileText } from "lucide-react";
+import { Download, Mail, Loader2, Eye, FileText, Files } from "lucide-react";
 import {
   Sheet,
   SheetContent,
@@ -24,6 +24,7 @@ import { formatINR } from "@/lib/format";
 import { apiFetch } from "@/lib/api";
 import { toast } from "@/lib/toast";
 import { SalarySlipModal } from "@/components/payroll/salary-slip-modal";
+import { downloadPayslipPdf, downloadAllPayslipsPdf } from "@/lib/pdf";
 
 export function PayslipsDrawer({
   run,
@@ -115,6 +116,12 @@ export function PayslipsDrawer({
     setSlipOpen(true);
   };
 
+  const downloadAll = () => {
+    if (!batch || !batch.employees.length) return;
+    downloadAllPayslipsPdf(batch.employees, batch.period);
+    toast("Downloaded all payslips as PDF");
+  };
+
   return (
     <>
       <Sheet open={open} onOpenChange={onOpenChange}>
@@ -137,7 +144,16 @@ export function PayslipsDrawer({
               onClick={downloadNEFT}
             >
               <Download className="h-4 w-4" strokeWidth={1.5} />
-              Download Bank NEFT CSV
+              NEFT CSV
+            </Button>
+            <Button
+              variant="outline"
+              className="flex-1"
+              disabled={!batch || !batch.employees.length || loading}
+              onClick={downloadAll}
+            >
+              <Files className="h-4 w-4" strokeWidth={1.5} />
+              Download All PDF
             </Button>
             <Button
               className="flex-1"
@@ -149,7 +165,7 @@ export function PayslipsDrawer({
               ) : (
                 <Mail className="h-4 w-4" strokeWidth={1.5} />
               )}
-              Email All Payslips
+              Email All
             </Button>
           </div>
 
@@ -197,15 +213,26 @@ export function PayslipsDrawer({
                         <Badge variant="success">{p.status}</Badge>
                       </TableCell>
                       <TableCell>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 text-accent hover:bg-[#EFF6FF]"
-                          onClick={() => openSlip(p)}
-                        >
-                          <Eye className="h-3.5 w-3.5" strokeWidth={1.5} />
-                          View
-                        </Button>
+                        <div className="flex items-center justify-end gap-1">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 text-accent hover:bg-[#EFF6FF]"
+                            title="Download PDF"
+                            onClick={() => downloadPayslipPdf(p, batch.period)}
+                          >
+                            <Download className="h-3.5 w-3.5" strokeWidth={1.5} />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 text-accent hover:bg-[#EFF6FF]"
+                            onClick={() => openSlip(p)}
+                          >
+                            <Eye className="h-3.5 w-3.5" strokeWidth={1.5} />
+                            View
+                          </Button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}

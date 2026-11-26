@@ -1,14 +1,18 @@
 "use client";
 
 import * as React from "react";
-import { BadgeCheck, Banknote, Landmark } from "lucide-react";
+import { BadgeCheck, Banknote, Landmark, Download, Eye, FileText, Loader2 } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { StatusPill } from "@/components/ui/status-pill";
-import type { Employee } from "@/lib/types";
+import { Button } from "@/components/ui/button";
+import type { Employee, Payslip } from "@/lib/types";
 import { formatINR, formatDate, initials } from "@/lib/format";
 import { Separator } from "@/components/ui/separator";
+import { apiFetch } from "@/lib/api";
+import { SalarySlipModal } from "@/components/payroll/salary-slip-modal";
+import { downloadPayslipPdf } from "@/lib/pdf";
 
 function Field({ label, value }: { label: string; value: React.ReactNode }) {
   return (
@@ -30,6 +34,20 @@ export function EmployeeDrawer({
   open: boolean;
   onOpenChange: (v: boolean) => void;
 }) {
+  const [payslips, setPayslips] = React.useState<Payslip[]>([]);
+  const [payslipsLoading, setPayslipsLoading] = React.useState(false);
+  const [selectedSlip, setSelectedSlip] = React.useState<Payslip | null>(null);
+  const [slipOpen, setSlipOpen] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!open || !employee) return;
+    setPayslipsLoading(true);
+    apiFetch<{ data: Payslip[] }>(`/api/payroll/employee/${employee.id}/payslips`)
+      .then((res) => setPayslips(res.data ?? []))
+      .catch(() => setPayslips([]))
+      .finally(() => setPayslipsLoading(false));
+  }, [open, employee]);
+
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="max-w-md">
@@ -69,6 +87,7 @@ export function EmployeeDrawer({
                   <TabsTrigger value="job" className="flex-1">Job</TabsTrigger>
                   <TabsTrigger value="salary" className="flex-1">Salary</TabsTrigger>
                   <TabsTrigger value="statutory" className="flex-1">Statutory</TabsTrigger>
+                  <TabsTrigger value="payslips" className="flex-1">Payslips</TabsTrigger>
                 </TabsList>
 
                 <TabsContent value="personal" className="space-y-4">
@@ -154,11 +173,67 @@ export function EmployeeDrawer({
                     <Field label="Account Holder" value={employee.bank.accountHolder} />
                   </div>
                 </TabsContent>
+
+                <TabsContent value="payslips" className="space-y-3">
+                  {payslipsLoading ? (
+                    <div className="flex items-center justify-center py-10 text-muted-foreground">
+                      <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} />
+                    </div>
+                  ) : payslips.length === 0 ? (
+                    <p className="py-8 text-center text-[12px] text-muted-foreground">
+                      No payslips yet. Run payroll to generate them.
+                    </p>
+                  ) : (
+                    payslips.map((p) => (
+                      <div
+                        key={p.id ?? p.employeeId}
+                        className="flex items-center justify-between rounded-md border border-slate-200 px-3 py-2"
+                      >
+                        <div>
+                          <div className="text-[13px] font-medium">{p.period ?? "Payslip"}</div>
+                          <div className="text-[11px] text-muted-foreground">
+                            Net {formatINR(p.netPay)}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7"
+                            title="Download PDF"
+                            onClick={() => downloadPayslipPdf(p, p.period ?? "")}
+                          >
+                            <Download className="h-3.5 w-3.5" strokeWidth={1.5} />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 text-accent hover:bg-[#EFF6FF]"
+                            onClick={() => {
+                              setSelectedSlip(p);
+                              setSlipOpen(true);
+                            }}
+                          >
+                            <Eye className="h-3.5 w-3.5" strokeWidth={1.5} />
+                            View
+                          </Button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </TabsContent>
               </Tabs>
             </div>
           </>
         )}
       </SheetContent>
+
+      <SalarySlipModal
+        payslip={selectedSlip}
+        period={selectedSlip?.period ?? ""}
+        open={slipOpen}
+        onOpenChange={setSlipOpen}
+      />
     </Sheet>
   );
 }

@@ -39,7 +39,7 @@ function estimateMonthlyTds(annualCtc: number) {
   return Math.round(tax / 12);
 }
 
-// Mirrors the backend salaryFromCtcRevision (Basic 50% of CTC, HRA 40% of Basic).
+// Mirrors the backend lib/salary computeSalary (Basic 50% of CTC, HRA 40% of Basic).
 function previewSalary(ctc: number) {
   const gross = Math.round(ctc / 12.5);
   const basic = Math.round((ctc * 0.5) / 12);

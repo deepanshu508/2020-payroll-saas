@@ -179,6 +179,7 @@ export interface PayslipDeductions {
 }
 
 export interface Payslip {
+  id?: string;
   employeeId: string;
   employeeCode: string;
   name: string;
@@ -197,6 +198,8 @@ export interface Payslip {
   deductions: PayslipDeductions;
   netPay: number;
   status: string;
+  period?: string;
+  month?: string;
 }
 
 export interface PayslipBatch {

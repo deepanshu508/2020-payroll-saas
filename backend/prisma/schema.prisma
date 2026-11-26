@@ -79,6 +79,9 @@ model Employee {
   bankName      String?
   accountHolder String?
 
+  // Denormalized annual CTC so payroll can auto-create a missing Salary.
+  annualCtc Float?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -89,6 +92,7 @@ model Employee {
   salary        Salary?
   leaveRequests LeaveRequest[]
   attendance    Attendance[]
+  payslips      Payslip[]
 
   @@unique([tenantId, employeeCode])
   @@index([tenantId])
@@ -195,7 +199,8 @@ model PayrollRun {
   processedOn DateTime?
   createdAt   DateTime @default(now())
 
-  tenant Tenant @relation(fields: [tenantId], references: [id])
+  tenant   Tenant     @relation(fields: [tenantId], references: [id])
+  payslips Payslip[]
 
   @@index([tenantId, month])
 }
@@ -228,6 +233,50 @@ model Expense {
 }
 
 // ---------------------------- Audit Trail ----------------------------
+
+model Payslip {
+  id              String   @id @default(cuid())
+  tenantId        String
+  payrollRunId    String
+  employeeId      String
+  employeeCode    String
+  name            String
+  department      String
+  designation     String
+  dateOfJoining   DateTime?
+  pan             String?
+  uan             String?
+  esicNumber      String?
+  bankAccount     String?
+  ifsc            String?
+  bankName        String?
+  paidDays        Float    @default(0)
+  lopDays         Float    @default(0)
+  basic           Float    @default(0)
+  hra             Float    @default(0)
+  specialAllowance Float   @default(0)
+  conveyance      Float    @default(0)
+  medicalAllowance Float   @default(0)
+  otherAllowance  Float    @default(0)
+  grossEarnings   Float    @default(0)
+  epf             Float    @default(0)
+  esic            Float    @default(0)
+  pt              Float    @default(0)
+  tds             Float    @default(0)
+  lopDeduction    Float    @default(0)
+  totalDeductions Float    @default(0)
+  netPay          Float    @default(0)
+  status          String   @default("Generated")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  payrollRun PayrollRun @relation(fields: [payrollRunId], references: [id], onDelete: Cascade)
+  employee   Employee   @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, payrollRunId, employeeId])
+  @@index([tenantId])
+  @@index([employeeId])
+}
 
 model AuditLog {
   id          String   @id @default(cuid())

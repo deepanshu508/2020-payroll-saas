@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Printer } from "lucide-react";
+import { Printer, Download } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -11,6 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import type { Payslip } from "@/lib/types";
 import { formatINR, formatDate, numberToIndianWords } from "@/lib/format";
+import { downloadPayslipPdf } from "@/lib/pdf";
 
 const COMPANY = {
   name: "2020 Technologies Pvt. Ltd.",
@@ -150,14 +151,24 @@ export function SalarySlipModal({
         </div>
 
         {/* Footer actions (hidden on print) */}
-        <div className="border-t border-slate-200 px-6 py-3">
+        <div className="border-t border-slate-200 px-6 py-3 print:hidden">
           <DialogHeader className="hidden">
             <DialogTitle>Salary Slip</DialogTitle>
           </DialogHeader>
-          <Button className="w-full" onClick={() => window.print()}>
-            <Printer className="h-4 w-4" strokeWidth={1.5} />
-            Print / Save as PDF
-          </Button>
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              className="flex-1"
+              onClick={() => downloadPayslipPdf(payslip, period)}
+            >
+              <Download className="h-4 w-4" strokeWidth={1.5} />
+              Download PDF
+            </Button>
+            <Button className="flex-1" onClick={() => window.print()}>
+              <Printer className="h-4 w-4" strokeWidth={1.5} />
+              Print Slip
+            </Button>
+          </div>
         </div>
       </DialogContent>
     </Dialog>
