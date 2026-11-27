@@ -4,39 +4,92 @@ export const RATES = {
   pfEmployee: 0.12,
   pfEmployer: 0.12,
   pfWageCeiling: 15000,
-  esicEmployee: 0.0075,
-  esicEmployer: 0.0325,
+  esicEmployee: 0,
+  esicEmployer: 0,
   esicWageCeiling: 21000,
-  professionalTax: 200,
-  conveyance: 1600,
-  medicalAllowance: 1250,
+  professionalTax: 0,
 };
 
-// Compute a full monthly salary structure from an annual CTC.
-// Basic = 50% of CTC, HRA = 40% of Basic, Special Allowance balances the gross,
-// plus PF/ESIC employer eligibility. Mirrors the documented salary-structures rule.
+// Fixed-Basic salary structure (matches the Google Sheet).
+//   monthlyCtc  = max(16800, annualCtc >= 100000 ? round(annualCtc/12) : round(annualCtc))
+//   basic       = 15000
+//   employerPf  = 1800 (employer contribution; not in gross, not deducted)
+//   remaining   = monthlyCtc - basic - employerPf
+//   hra         = round(remaining * 0.40)
+//   special     = remaining - hra
+//   conveyance  = 0
+//   medical     = 0
+//   gross       = basic + hra + special
+export const FIXED_BASIC = 15000;
+export const FIXED_EMPLOYER_PF = 1800;
+export const MONTHLY_CTC_FLOOR = 16800;
+
 export function computeSalary(ctc: number) {
   const annual = Math.max(0, Number(ctc) || 0);
-  const gross = Math.round(annual / 12.5);
-  const basic = Math.round((annual * 0.5) / 12);
-  const hra = Math.round(basic * 0.4);
-  const special = Math.max(
-    0,
-    gross - basic - hra - RATES.conveyance - RATES.medicalAllowance
+  const monthlyCtc = Math.max(
+    MONTHLY_CTC_FLOOR,
+    annual >= 100000 ? Math.round(annual / 12) : Math.round(annual)
   );
+  const basic = FIXED_BASIC;
+  const employerPf = FIXED_EMPLOYER_PF;
+  const remaining = Math.max(0, monthlyCtc - basic - employerPf);
+  const hra = Math.round(remaining * 0.4);
+  const specialAllowance = remaining - hra;
+  const grossMonthly = basic + hra + specialAllowance;
   return {
     basic,
     hra,
-    specialAllowance: special,
-    conveyance: RATES.conveyance,
-    medicalAllowance: RATES.medicalAllowance,
+    specialAllowance,
+    conveyance: 0,
+    medicalAllowance: 0,
     otherAllowance: 0,
-    grossMonthly: gross,
-    employerPf: Math.round(Math.min(basic, RATES.pfWageCeiling) * RATES.pfEmployer),
+    grossMonthly,
+    employerPf,
     employerEsic:
-      gross <= RATES.esicWageCeiling ? Math.round(gross * RATES.esicEmployer) : 0,
+      grossMonthly <= RATES.esicWageCeiling
+        ? Math.round(grossMonthly * RATES.esicEmployer)
+        : 0,
     annualCTC: annual,
   };
+}
+
+// True when a persisted Salary/Payslip record needs re-deriving: the salary
+// structure must match the fixed-Basic rule, and every deduction except PF must
+// be zero (totalDeductions === employeePf === 1800).
+export function isSalaryStale(
+  salary:
+    | {
+        basic?: number;
+        conveyance?: number;
+        medicalAllowance?: number;
+        grossMonthly?: number;
+        esic?: number;
+        professionalTax?: number;
+        tds?: number;
+        lopDeduction?: number;
+        totalDeductions?: number;
+      }
+    | null
+    | undefined,
+  annualCtc: number,
+): boolean {
+  if (!salary) return true;
+  if (Math.round(salary.basic ?? 0) !== FIXED_BASIC) return true;
+  if ((salary.conveyance ?? 0) > 0) return true;
+  if ((salary.medicalAllowance ?? 0) > 0) return true;
+  const expectedGross = computeSalary(annualCtc ?? 0).grossMonthly;
+  if (Math.round(salary.grossMonthly ?? 0) !== expectedGross) return true;
+  if ((salary.esic ?? 0) !== 0) return true;
+  if ((salary.professionalTax ?? 0) !== 0) return true;
+  if ((salary.tds ?? 0) !== 0) return true;
+  if ((salary.lopDeduction ?? 0) !== 0) return true;
+  if (
+    salary.totalDeductions !== undefined &&
+    Math.round(salary.totalDeductions) !== FIXED_EMPLOYER_PF
+  ) {
+    return true;
+  }
+  return false;
 }
 
 export function estimateMonthlyTds(annualCtc: number) {

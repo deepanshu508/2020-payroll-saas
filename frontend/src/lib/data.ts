@@ -771,12 +771,10 @@ export const PAYROLL_RUNS: PayrollRun[] = [
 ];
 
 export const SALARY_COMPONENTS: SalaryComponent[] = [
-  { id: "c1", name: "Basic", type: "earning", calculationType: "percentage-of-ctc", value: 45, taxable: true, statutory: true },
-  { id: "c2", name: "House Rent Allowance (HRA)", type: "earning", calculationType: "percentage-of-basic", value: 40, taxable: true, statutory: false },
-  { id: "c3", name: "Special Allowance", type: "earning", calculationType: "fixed", value: 0, taxable: true, statutory: false },
-  { id: "c4", name: "Conveyance Allowance", type: "earning", calculationType: "fixed", value: 1600, taxable: false, statutory: false },
-  { id: "c5", name: "Medical Allowance", type: "earning", calculationType: "fixed", value: 1250, taxable: false, statutory: false },
-  { id: "c6", name: "Employer PF (12%)", type: "employer-contribution", calculationType: "percentage-of-basic", value: 12, taxable: false, statutory: true },
+  { id: "c1", name: "Basic", type: "earning", calculationType: "fixed", value: 15000, taxable: true, statutory: true },
+  { id: "c2", name: "House Rent Allowance (HRA)", type: "earning", calculationType: "percentage-of-remaining", value: 40, taxable: true, statutory: false },
+  { id: "c3", name: "Special Allowance", type: "earning", calculationType: "percentage-of-remaining", value: 60, taxable: true, statutory: false },
+  { id: "c6", name: "Employer PF (12%)", type: "employer-contribution", calculationType: "fixed", value: 1800, taxable: false, statutory: true },
   { id: "c7", name: "Employer ESIC (3.25%)", type: "employer-contribution", calculationType: "slab", value: 3.25, taxable: false, statutory: true },
   { id: "c8", name: "Employee PF (12%)", type: "deduction", calculationType: "percentage-of-basic", value: 12, taxable: false, statutory: true },
   { id: "c9", name: "Employee ESIC (0.75%)", type: "deduction", calculationType: "slab", value: 0.75, taxable: false, statutory: true },

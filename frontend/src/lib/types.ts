@@ -153,7 +153,7 @@ export interface SalaryComponent {
   id: string;
   name: string;
   type: "earning" | "deduction" | "employer-contribution";
-  calculationType: "fixed" | "percentage-of-basic" | "percentage-of-ctc" | "slab";
+  calculationType: "fixed" | "percentage-of-basic" | "percentage-of-ctc" | "percentage-of-remaining" | "slab";
   value: number;
   taxable: boolean;
   statutory: boolean;

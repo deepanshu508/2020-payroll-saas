@@ -39,18 +39,25 @@ function estimateMonthlyTds(annualCtc: number) {
   return Math.round(tax / 12);
 }
 
-// Mirrors the backend lib/salary computeSalary (Basic 50% of CTC, HRA 40% of Basic).
+// Mirrors the backend lib/salary computeSalary (Basic ₹15,000, HRA 40% /
+// Special 60% of remaining, Employer PF ₹1,800).
 function previewSalary(ctc: number) {
-  const gross = Math.round(ctc / 12.5);
-  const basic = Math.round((ctc * 0.5) / 12);
-  const hra = Math.round(basic * 0.4);
-  const special = Math.max(0, gross - basic - hra - 1600 - 1250);
+  const monthlyCtc = Math.max(
+    16800,
+    ctc >= 100000 ? Math.round(ctc / 12) : Math.round(ctc)
+  );
+  const basic = 15000;
+  const employerPf = 1800;
+  const remaining = Math.max(0, monthlyCtc - basic - employerPf);
+  const hra = Math.round(remaining * 0.4);
+  const special = remaining - hra;
+  const gross = basic + hra + special;
   const epf = Math.round(Math.min(basic, 15000) * 0.12);
   const esic = gross <= 21000 ? Math.round(gross * 0.0075) : 0;
   const pt = 200;
   const tds = estimateMonthlyTds(ctc);
   const net = gross - epf - esic - pt - tds;
-  return { gross, basic, hra, special, epf, esic, net };
+  return { gross, basic, hra, special, employerPf, epf, esic, net };
 }
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
@@ -298,16 +305,20 @@ export function EditEmployeeDialog({
               </div>
               <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 text-[12px]">
                 <div className="flex justify-between text-muted-foreground">
-                  <span>Basic (50% of CTC)</span>
+                  <span>Basic (₹15,000)</span>
                   <span className="tabular-nums">{formatINR(preview.basic)}</span>
                 </div>
                 <div className="flex justify-between text-muted-foreground">
-                  <span>HRA (40% of Basic)</span>
+                  <span>HRA (40% of remaining)</span>
                   <span className="tabular-nums">{formatINR(preview.hra)}</span>
                 </div>
                 <div className="flex justify-between text-muted-foreground">
-                  <span>Special Allowance</span>
+                  <span>Special (60% of remaining)</span>
                   <span className="tabular-nums">{formatINR(preview.special)}</span>
+                </div>
+                <div className="flex justify-between text-muted-foreground">
+                  <span>Employer PF (12% · ₹1,800)</span>
+                  <span className="tabular-nums">{formatINR(preview.employerPf)}</span>
                 </div>
                 <div className="flex justify-between text-muted-foreground">
                   <span>Gross Monthly</span>

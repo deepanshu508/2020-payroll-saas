@@ -27,6 +27,7 @@ const CALC_LABEL: Record<SalaryComponent["calculationType"], string> = {
   fixed: "Fixed amount",
   "percentage-of-basic": "% of Basic",
   "percentage-of-ctc": "% of CTC",
+  "percentage-of-remaining": "% of Remaining",
   slab: "Slab-based",
 };
 
@@ -119,9 +120,9 @@ export default function SalaryStructuresPage() {
             <CardTitle>CTC breakup example</CardTitle>
           </CardHeader>
           <CardContent className="text-[12px] text-muted-foreground">
-            Basic 50% of CTC · HRA 40% of Basic · Special allowance balances the
-            gross. Employer contributions (PF 12%, ESIC 3.25%) are added on top
-            of gross to derive CTC.
+            Basic ₹15,000 · HRA 40% of remaining · Special 60% of remaining ·
+            Employer PF ₹1,800 (not deducted from net pay). Gross = Basic + HRA +
+            Special.
           </CardContent>
         </Card>
         <Card>

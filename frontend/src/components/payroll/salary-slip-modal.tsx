@@ -45,7 +45,7 @@ function Line({
           strong ? "font-semibold text-foreground" : negative ? "text-[#B91C1C]" : "text-foreground"
         }`}
       >
-        {negative ? "-" : ""}
+        {negative && value > 0 ? "-" : ""}
         {formatINR(value)}
       </span>
     </div>
@@ -111,8 +111,6 @@ export function SalarySlipModal({
                 <Line label="Basic Salary" value={e.basic} />
                 <Line label="House Rent Allowance (HRA)" value={e.hra} />
                 <Line label="Special Allowance" value={e.specialAllowance} />
-                <Line label="Conveyance Allowance" value={e.conveyance} />
-                <Line label="Medical Allowance" value={e.medicalAllowance} />
                 {e.otherAllowance > 0 && <Line label="Other Allowance" value={e.otherAllowance} />}
                 <Line label="Gross Earnings" value={e.grossEarnings} strong />
               </div>
@@ -126,7 +124,7 @@ export function SalarySlipModal({
                 <Line label="ESIC (0.75%)" value={d.esic} negative />
                 <Line label="Professional Tax (PT)" value={d.pt} negative />
                 <Line label="Income Tax (TDS)" value={d.tds} negative />
-                {d.lop > 0 && <Line label="LOP Deduction" value={d.lop} negative />}
+                <Line label="LOP Deduction" value={d.lop} negative />
                 <Line label="Total Deductions" value={d.totalDeductions} strong negative />
               </div>
             </div>

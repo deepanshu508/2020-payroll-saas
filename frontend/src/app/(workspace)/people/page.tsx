@@ -12,7 +12,7 @@ import {
   getSortedRowModel,
   useReactTable,
 } from "@tanstack/react-table";
-import { Search, Plus, Upload, ChevronDown, ChevronUp, ChevronsUpDown, Pencil } from "lucide-react";
+import { Search, Plus, Upload, ChevronDown, ChevronUp, ChevronsUpDown, Pencil, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,10 +37,19 @@ import { StatusPill } from "@/components/ui/status-pill";
 import { EmployeeDrawer } from "@/components/people/employee-drawer";
 import { EditEmployeeDialog } from "@/components/people/edit-employee-dialog";
 import { ImportCsvDialog } from "@/components/people/import-csv-dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { EMPLOYEES } from "@/lib/data";
 import type { Employee } from "@/lib/types";
 import { formatINR, initials } from "@/lib/format";
 import { apiFetch } from "@/lib/api";
+import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 function mapApiEmployee(e: any): Employee {
@@ -104,6 +113,8 @@ export default function PeoplePage() {
   const [importOpen, setImportOpen] = React.useState(false);
   const [editEmployee, setEditEmployee] = React.useState<Employee | null>(null);
   const [editOpen, setEditOpen] = React.useState(false);
+  const [deleteOpen, setDeleteOpen] = React.useState(false);
+  const [deleting, setDeleting] = React.useState(false);
 
   const loadEmployees = React.useCallback(() => {
     apiFetch<{ data: any[] }>("/api/employees")
@@ -240,6 +251,26 @@ export default function PeoplePage() {
     setDrawerOpen(true);
   };
 
+  const selectedIds = table.getSelectedRowModel().rows.map((r) => r.original.id);
+
+  const confirmDelete = async () => {
+    setDeleting(true);
+    try {
+      await apiFetch("/api/employees/bulk-delete", {
+        method: "POST",
+        body: JSON.stringify({ ids: selectedIds }),
+      });
+      toast(`${selectedIds.length} employee(s) deleted`);
+      setRowSelection({});
+      setDeleteOpen(false);
+      loadEmployees();
+    } catch (e: any) {
+      toast(e?.message ?? "Delete failed", "error");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
     <div>
       <PageHeader
@@ -326,6 +357,10 @@ export default function PeoplePage() {
             </Button>
             <Button size="sm" variant="outline" className="border-[#B91C1C] text-[#B91C1C] hover:bg-[#FEF2F2]">
               Offboard
+            </Button>
+            <Button size="sm" variant="destructive" onClick={() => setDeleteOpen(true)}>
+              <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+              Delete
             </Button>
           </div>
         </div>
@@ -422,6 +457,26 @@ export default function PeoplePage() {
           // Kept as a no-op so the local seed data stays deterministic.
         }}
       />
+
+      <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Delete employees</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to permanently delete {selectedIds.length} selected
+              employee{selectedIds.length === 1 ? "" : "s"}? This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleteOpen(false)}>
+              Cancel
+            </Button>
+            <Button variant="destructive" onClick={confirmDelete} disabled={deleting}>
+              {deleting ? "Deleting…" : "Delete permanently"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

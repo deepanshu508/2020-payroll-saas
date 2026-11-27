@@ -130,8 +130,6 @@ export function EmployeeDrawer({
                     <Field label="Basic" value={formatINR(employee.salary.basic)} />
                     <Field label="HRA" value={formatINR(employee.salary.hra)} />
                     <Field label="Special Allowance" value={formatINR(employee.salary.specialAllowance)} />
-                    <Field label="Conveyance" value={formatINR(employee.salary.conveyance)} />
-                    <Field label="Medical Allowance" value={formatINR(employee.salary.medicalAllowance)} />
                     <Field label="Other Allowance" value={formatINR(employee.salary.otherAllowance)} />
                   </div>
                   <Separator />

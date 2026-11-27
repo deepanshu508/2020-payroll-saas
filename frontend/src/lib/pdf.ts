@@ -110,6 +110,7 @@ function loadLogoAspect(): Promise<number> {
 export function renderPayslip(doc: jsPDF, p: Payslip, period: string, logoAspectRatio: number) {
   const e = p.earnings;
   const d = p.deductions;
+  const employerPf = Math.round(Math.min(e.basic, 15000) * 0.12);
 
   // ===== Header: logo + company details (left), month (right) =====
   const logoH = 36;
@@ -221,13 +222,11 @@ export function renderPayslip(doc: jsPDF, p: Payslip, period: string, logoAspect
     ["Basic Salary", e.basic],
     ["HRA", e.hra],
     ["Special Allowance", e.specialAllowance],
-    ["Conveyance Allowance", e.conveyance],
-    ["Medical Allowance", e.medicalAllowance],
   ];
-  if (e.otherAllowance > 0) earnings.push(["Other Allowance", e.otherAllowance]);
 
   const deductions: [string, number][] = [
     ["Employee EPF (12%)", d.epf],
+    ["Employer PF (12%)", employerPf],
     ["ESIC (0.75%)", d.esic],
     ["Professional Tax", d.pt],
     ["Income Tax (TDS)", d.tds],
@@ -304,6 +303,17 @@ export function renderPayslip(doc: jsPDF, p: Payslip, period: string, logoAspect
   doc.line(halfX, y, halfX, y + tableH);
 
   y += tableH + 18;
+
+  setFont(doc, "normal");
+  doc.setFontSize(7);
+  doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+  text(
+    doc,
+    "Note: Employer PF (12%) is an employer contribution shown for statutory transparency and is not deducted from net pay.",
+    MARGIN,
+    y,
+  );
+  y += 16;
 
   // ===== Total net payable bar =====
   const barH = 46;

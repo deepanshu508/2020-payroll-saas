@@ -338,6 +338,88 @@ router.post(
   })
 );
 
+// Recalculate all salary structures onto the fixed Rs. 15,000 Basic rule.
+router.post(
+  "/recalculate-salaries",
+  asyncHandler(async (req, res) => {
+    const tenantId = (req as any).tenantId as string;
+    const actor = (req as any).actor;
+
+    const employees = await prisma.employee.findMany({
+      where: { tenantId },
+      select: { id: true, annualCtc: true },
+    });
+
+    let updated = 0;
+    await prisma.$transaction(async (tx) => {
+      for (const e of employees) {
+        const s = computeSalary(e.annualCtc ?? 0);
+        await tx.salary.upsert({
+          where: { employeeId: e.id },
+          update: s,
+          create: { employeeId: e.id, tenantId, ...s },
+        });
+        updated += 1;
+      }
+    });
+
+    await writeAudit({
+      tenantId,
+      actorName: actor.name,
+      actorRole: actor.role,
+      action: "SALARIES_RECALCULATED",
+      entityType: "Employee",
+      afterState: { updatedCount: updated },
+      ipAddress: clientIp(req),
+    });
+
+    res.json({ ok: true, updatedCount: updated });
+  })
+);
+
+const bulkDeleteSchema = z.object({ ids: z.array(z.string()).min(1) });
+
+// Permanently delete multiple employees (and their dependent records).
+router.post(
+  "/bulk-delete",
+  asyncHandler(async (req, res) => {
+    const tenantId = (req as any).tenantId as string;
+    const actor = (req as any).actor;
+    const { ids } = bulkDeleteSchema.parse(req.body);
+
+    const deleted = await prisma.$transaction(async (tx) => {
+      let count = 0;
+      for (const id of ids) {
+        const existing = await tx.employee.findFirst({
+          where: { id, tenantId },
+          select: { id: true, firstName: true, lastName: true, employeeCode: true },
+        });
+        if (!existing) continue;
+        await tx.payslip.deleteMany({ where: { employeeId: existing.id } });
+        await tx.attendance.deleteMany({ where: { employeeId: existing.id } });
+        await tx.leaveRequest.deleteMany({ where: { employeeId: existing.id } });
+        await tx.salary.deleteMany({ where: { employeeId: existing.id } });
+        await tx.employee.delete({ where: { id: existing.id } });
+        count += 1;
+      }
+      return count;
+    });
+
+    await writeAudit({
+      tenantId,
+      actorName: actor.name,
+      actorRole: actor.role,
+      action: "EMPLOYEES_BULK_DELETED",
+      entityType: "Employee",
+      entityId: ids.join(","),
+      afterState: { deletedCount: deleted },
+      ipAddress: clientIp(req),
+    });
+
+    res.json({ ok: true, deletedCount: deleted });
+  })
+);
+
 // Get a single employee with full detail
 router.get(
   "/:id",

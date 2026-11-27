@@ -5,8 +5,8 @@ import { writeAudit, clientIp } from "../lib/audit";
 import {
   RATES,
   computeSalary,
-  estimateMonthlyTds,
   daysInMonth,
+  isSalaryStale,
 } from "../lib/salary";
 import { z } from "zod";
 
@@ -67,19 +67,14 @@ function buildPayslip(
   const medicalAllowance = s.medicalAllowance ?? 0;
   const otherAllowance = s.otherAllowance ?? 0;
   const grossEarnings =
-    s.grossMonthly ??
-    basic + hra + specialAllowance + conveyance + medicalAllowance + otherAllowance;
+    s.grossMonthly ?? basic + hra + specialAllowance;
 
   const epf = Math.round(Math.min(basic, RATES.pfWageCeiling) * RATES.pfEmployee);
-  const esic =
-    grossEarnings <= RATES.esicWageCeiling
-      ? Math.round(grossEarnings * RATES.esicEmployee)
-      : 0;
-  const pt = RATES.professionalTax;
-  const tds = estimateMonthlyTds(s.annualCTC ?? grossEarnings * 12);
+  const esic = 0;
+  const pt = 0;
+  const tds = 0;
   const paidDays = totalDays - lopDays;
-  const lopDeduction =
-    totalDays > 0 ? Math.round((grossEarnings * lopDays) / totalDays) : 0;
+  const lopDeduction = 0;
   const totalDeductions = epf + esic + pt + tds + lopDeduction;
   const netPay = Math.round(grossEarnings - totalDeductions);
 
@@ -203,7 +198,6 @@ router.get(
 
     let grossTotal = 0;
     let pfEmployeeTotal = 0;
-    let esicEmployeeTotal = 0;
 
     for (const emp of employees) {
       const s = emp.salary ?? computeSalary(emp.annualCtc ?? 0);
@@ -212,14 +206,9 @@ router.get(
 
       const pfWages = Math.min(s.basic, RATES.pfWageCeiling);
       pfEmployeeTotal += pfWages * RATES.pfEmployee;
-
-      if (gross <= RATES.esicWageCeiling) {
-        esicEmployeeTotal += gross * RATES.esicEmployee;
-      }
     }
 
-    const deductions =
-      pfEmployeeTotal + esicEmployeeTotal + employees.length * RATES.professionalTax;
+    const deductions = pfEmployeeTotal;
 
     res.json({
       data: {
@@ -231,9 +220,9 @@ router.get(
         breakdown: {
           pfEmployee: Math.round(pfEmployeeTotal),
           pfEmployer: Math.round(pfEmployeeTotal),
-          esicEmployee: Math.round(esicEmployeeTotal),
-          esicEmployer: Math.round(esicEmployeeTotal * (RATES.esicEmployer / RATES.esicEmployee)),
-          professionalTax: employees.length * RATES.professionalTax,
+          esicEmployee: 0,
+          esicEmployer: 0,
+          professionalTax: 0,
         },
       },
     });
@@ -285,12 +274,15 @@ router.post(
       include: { salary: true },
     });
 
-    // Auto-create any missing Salary records so nobody is skipped.
+    // Auto-create missing Salary records, and re-derive stale ones onto the
+    // fixed Rs. 15,000 Basic rule so nobody is skipped or left on old math.
     for (const e of employees) {
-      if (!e.salary) {
+      if (isSalaryStale(e.salary, e.annualCtc ?? 0)) {
         const s = computeSalary(e.annualCtc ?? 0);
-        await prisma.salary.create({
-          data: { employeeId: e.id, tenantId, ...s },
+        await prisma.salary.upsert({
+          where: { employeeId: e.id },
+          update: s,
+          create: { employeeId: e.id, tenantId, ...s },
         });
         e.salary = s as any;
       }
@@ -427,9 +419,13 @@ router.post(
     });
 
     for (const e of employees) {
-      if (!e.salary) {
+      if (isSalaryStale(e.salary, e.annualCtc ?? 0)) {
         const s = computeSalary(e.annualCtc ?? 0);
-        await prisma.salary.create({ data: { employeeId: e.id, tenantId, ...s } });
+        await prisma.salary.upsert({
+          where: { employeeId: e.id },
+          update: s,
+          create: { employeeId: e.id, tenantId, ...s },
+        });
         e.salary = s as any;
       }
     }
