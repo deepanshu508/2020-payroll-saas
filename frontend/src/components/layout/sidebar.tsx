@@ -13,18 +13,12 @@ export function Sidebar() {
   return (
     <aside className="hidden w-[232px] shrink-0 flex-col border-r border-slate-200 bg-white lg:flex">
       {/* Brand */}
-      <div className="flex h-14 items-center gap-2.5 border-b border-slate-200 px-4">
-        <div className="flex h-7 w-7 items-center justify-center rounded-md bg-primary text-[11px] font-semibold tracking-tight text-white">
-          20
-        </div>
-        <div className="leading-tight">
-          <div className="text-[13px] font-semibold text-foreground">
-            2020 Technologies
-          </div>
-          <div className="text-[10px] uppercase tracking-wider text-muted-foreground">
-            HRMS & Payroll SaaS
-          </div>
-        </div>
+      <div className="flex h-14 items-center border-b border-slate-200 px-4">
+        <img
+          src="/2020-logo.png"
+          alt="2020 Technologies"
+          className="h-9 w-auto object-contain"
+        />
       </div>
 
       {/* Navigation */}

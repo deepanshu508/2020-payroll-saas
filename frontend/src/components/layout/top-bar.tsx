@@ -68,10 +68,12 @@ export function TopBar({
   return (
     <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 border-b border-slate-200 bg-white px-4">
       {/* Mobile brand */}
-      <div className="flex items-center gap-2 lg:hidden">
-        <div className="flex h-6 w-6 items-center justify-center rounded-md bg-primary text-[10px] font-semibold text-white">
-          20
-        </div>
+      <div className="flex items-center lg:hidden">
+        <img
+          src="/2020-logo.png"
+          alt="2020 Technologies"
+          className="h-8 w-auto object-contain"
+        />
       </div>
 
       {/* Tenant switcher */}

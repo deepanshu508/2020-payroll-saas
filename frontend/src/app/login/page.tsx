@@ -50,13 +50,12 @@ export default function LoginPage() {
         <div className="pointer-events-none absolute inset-0 bg-arch-grid-dark [mask-image:radial-gradient(ellipse_at_top_left,black_30%,transparent_75%)]" />
         <div className="pointer-events-none absolute -right-24 top-0 h-[360px] w-[360px] rounded-full bg-indigo-500/25 blur-[110px]" />
 
-        <Link href="/" className="relative flex items-center gap-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white text-[12px] font-bold text-[#0F172A]">
-            20
-          </span>
-          <span className="text-[15px] font-semibold text-white">
-            2020 Technologies
-          </span>
+        <Link href="/" className="relative flex items-center">
+          <img
+            src="/2020-logo.png"
+            alt="2020 Technologies"
+            className="h-10 w-auto object-contain brightness-0 invert"
+          />
         </Link>
 
         <div className="relative">
@@ -84,13 +83,12 @@ export default function LoginPage() {
       <div className="flex w-full flex-col justify-center px-6 py-12 lg:w-1/2 lg:px-16">
         <div className="mx-auto w-full max-w-sm">
           <div className="mb-8 lg:hidden">
-            <Link href="/" className="flex items-center gap-2">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0F172A] text-[12px] font-bold text-white">
-                20
-              </span>
-              <span className="text-[15px] font-semibold text-[#0F172A]">
-                2020 Technologies
-              </span>
+            <Link href="/" className="flex items-center">
+              <img
+                src="/2020-logo.png"
+                alt="2020 Technologies"
+                className="h-10 w-auto object-contain"
+              />
             </Link>
           </div>
 

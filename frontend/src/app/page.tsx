@@ -96,13 +96,12 @@ function Navbar() {
   return (
     <header className="sticky top-0 z-50 px-4 pt-4">
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 rounded-full border border-slate-200/80 bg-white/80 px-6 shadow-[0_8px_30px_rgba(15,23,42,0.06)] backdrop-blur-md">
-        <Link href="/" className="flex items-center gap-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0F172A] text-[12px] font-bold tracking-tight text-white">
-            20
-          </span>
-          <span className="text-[15px] font-semibold tracking-tight text-[#0F172A]">
-            2020 Technologies
-          </span>
+        <Link href="/" className="flex items-center">
+          <img
+            src="/2020-logo.png"
+            alt="2020 Technologies"
+            className="h-10 w-auto object-contain"
+          />
         </Link>
 
         <nav className="hidden items-center gap-1 md:flex">
@@ -1273,13 +1272,12 @@ function Footer() {
       <div className="mx-auto max-w-6xl px-4">
         <div className="grid gap-8 md:grid-cols-4">
           <div className="md:col-span-2">
-            <div className="flex items-center gap-2">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white text-[12px] font-bold text-[#0B1220]">
-                20
-              </span>
-              <span className="text-[15px] font-semibold text-white">
-                2020 Technologies
-              </span>
+            <div className="flex items-center">
+              <img
+                src="/2020-logo.png"
+                alt="2020 Technologies"
+                className="h-10 w-auto object-contain brightness-0 invert"
+              />
             </div>
             <p className="mt-3 max-w-xs text-[13px] leading-relaxed text-slate-400">
               Unified HRMS and statutory payroll for modern Indian teams.
