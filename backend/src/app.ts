@@ -7,6 +7,7 @@ import { errorHandler } from "./middleware/error";
 import authRouter from "./routes/auth";
 import companyRouter from "./routes/company";
 import employeesRouter from "./routes/employees";
+import profileRouter from "./routes/profile";
 import payrollRouter from "./routes/payroll";
 import attendanceRouter from "./routes/attendance";
 import leaveRouter from "./routes/leave";
@@ -30,6 +31,7 @@ export function createApp() {
   app.use("/api", authContext);
   app.use("/api/auth", authRouter);
   app.use("/api/company", companyRouter);
+  app.use("/api/profile", profileRouter);
   app.use("/api/employees", employeesRouter);
   app.use("/api/payroll", payrollRouter);
   app.use("/api/attendance", attendanceRouter);

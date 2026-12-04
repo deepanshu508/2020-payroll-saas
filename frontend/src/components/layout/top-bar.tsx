@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { Bell, ChevronsUpDown, Search, Check, LogOut, Settings, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { TENANTS, CURRENT_USER } from "@/lib/data";
-import { getSession, getTenantDomain, setTenantDomain, logout } from "@/lib/api";
+import { getTenantDomain, setTenantDomain, logout } from "@/lib/api";
+import { useUser, fullName } from "@/lib/user-context";
 import { toast } from "@/lib/toast";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -48,10 +49,9 @@ export function TopBar({
   const activeTenant =
     TENANTS.find((t) => t.id === tenantId) ?? TENANTS[0];
 
-  const session = getSession();
-  const userName = session?.user?.name ?? CURRENT_USER.name;
-  const userRole =
-    ROLE_LABELS[session?.user?.role ?? ""] ?? CURRENT_USER.role;
+  const { profile } = useUser();
+  const userName = fullName(profile);
+  const userRole = ROLE_LABELS[profile.role] ?? CURRENT_USER.role;
 
   const switchTenant = (id: string) => {
     setTenantId(id);

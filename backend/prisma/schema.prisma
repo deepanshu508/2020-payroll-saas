@@ -46,6 +46,9 @@ model User {
   tenantId     String
   email        String   @unique
   name         String
+  firstName    String?
+  lastName     String?
+  phone        String?
   role         String   @default("HR_ADMIN") // HR_ADMIN | EMPLOYEE
   passwordHash String?
   createdAt    DateTime @default(now())
