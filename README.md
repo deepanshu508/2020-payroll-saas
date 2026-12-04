@@ -98,7 +98,7 @@ GET    /api/audit-logs           immutable governance ledger (filterable)
 
 | Role | Email | Password |
 | --- | --- | --- |
-| HR Admin — Rajeev Sharma | `rajeev@2020technologies.in` | `demo1234` |
+| HR Admin — Rajeev Sharma | `Salaryslips@2020technologies.in` | `demo1234` |
 | Payroll Manager — Priyanka Deshmukh | `priyanka@2020technologies.in` | `demo1234` |
 | Employee — Ananya Iyer | `ananya@2020technologies.in` | `demo1234` |
 

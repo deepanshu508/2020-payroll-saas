@@ -19,4 +19,14 @@ export const config = {
   apiDomain: process.env.API_DOMAIN ?? "api.2020technologies.in",
   defaultTenantDomain:
     process.env.DEFAULT_TENANT_DOMAIN ?? "2020technologies.in",
+  smtp: {
+    host: process.env.SMTP_HOST ?? "smtp.gmail.com",
+    port: Number(process.env.SMTP_PORT ?? 465),
+    secure: (process.env.SMTP_SECURE ?? "true") === "true",
+    user: process.env.SMTP_USER ?? "chanda@2020technologies.in",
+    pass: process.env.SMTP_PASS ?? "",
+    fromEmail:
+      process.env.SMTP_FROM_EMAIL ?? "Salaryslips@2020technologies.in",
+    fromName: process.env.SMTP_FROM_NAME ?? "2020 Technologies Payroll",
+  },
 };

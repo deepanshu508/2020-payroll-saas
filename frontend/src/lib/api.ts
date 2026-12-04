@@ -134,7 +134,7 @@ export const DEMO_LOGINS: {
     role: "HR_ADMIN",
     label: "HR Admin — Rajeev Sharma",
     description: "Full HR & payroll control",
-    email: "rajeev@2020technologies.in",
+    email: "Salaryslips@2020technologies.in",
     password: "demo1234",
   },
   {

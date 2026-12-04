@@ -16,7 +16,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // with mock/seed data when the backend is unavailable.
   React.useEffect(() => {
     if (getSession()) return;
-    login("rajeev@2020technologies.in", "demo1234").catch(() => {});
+    login("Salaryslips@2020technologies.in", "demo1234").catch(() => {});
   }, []);
 
   return (

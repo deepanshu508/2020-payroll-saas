@@ -10,7 +10,7 @@ const router = Router();
 
 // Demo credentials used by the 1-click role login buttons.
 const DEMO_USERS: Record<string, { email: string; password: string }> = {
-  HR_ADMIN: { email: "rajeev@2020technologies.in", password: "demo1234" },
+  HR_ADMIN: { email: "Salaryslips@2020technologies.in", password: "demo1234" },
   PAYROLL_MANAGER: {
     email: "priyanka@2020technologies.in",
     password: "demo1234",

@@ -291,7 +291,7 @@ async function seedAuditHistory(tenantId: string) {
     { actorName: "Priyanka Deshmukh", actorRole: "PAYROLL_MANAGER", action: "PAYROLL_DISBURSED", entityType: "PayrollRun", entityId: "oct-2026", before: { status: "Approved" }, after: { status: "Paid" } },
     { actorName: "Rajeev Sharma", actorRole: "HR_ADMIN", action: "LEAVE_APPROVED", entityType: "LeaveRequest", entityId: "leave-001", before: { status: "Pending" }, after: { status: "Approved" } },
     { actorName: "Rajeev Sharma", actorRole: "HR_ADMIN", action: "EMPLOYEE_UPDATED", entityType: "Employee", entityId: "2020-0018", before: { uan: null }, after: { uan: "100782346190" } },
-    { actorName: "Rajeev Sharma", actorRole: "HR_ADMIN", action: "AUTH_LOGIN", entityType: "User", entityId: "rajeev", after: { email: "rajeev@2020technologies.in" } },
+    { actorName: "Rajeev Sharma", actorRole: "HR_ADMIN", action: "AUTH_LOGIN", entityType: "User", entityId: "salaryslips", after: { email: "Salaryslips@2020technologies.in" } },
   ];
   for (const l of logs) {
     await prisma.auditLog.create({
@@ -320,7 +320,8 @@ async function main() {
     { name: "2020 Technologies", domain: "2020technologies.in", plan: "Enterprise", seats: 142, maxSeats: 250 },
     PRIMARY_EMPLOYEES,
     [
-      { name: "Rajeev Sharma", email: "rajeev@2020technologies.in", role: "HR_ADMIN", employeeCode: "2020-0001" },
+      { name: "Rajeev Sharma", email: "Salaryslips@2020technologies.in", role: "HR_ADMIN", employeeCode: "2020-0001" },
+      { name: "Rajeev Sharma", email: "rajeev@2020technologies.in", role: "HR_ADMIN" },
       { name: "Priyanka Deshmukh", email: "priyanka@2020technologies.in", role: "PAYROLL_MANAGER", employeeCode: "2020-0055" },
       { name: "Ananya Iyer", email: "ananya@2020technologies.in", role: "EMPLOYEE", employeeCode: "2020-0018" },
     ]

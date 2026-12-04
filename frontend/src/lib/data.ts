@@ -14,7 +14,7 @@ export const CURRENT_USER = {
   name: "Rajeev Sharma",
   firstName: "Rajeev",
   role: "HR Admin",
-  email: "rajeev@2020technologies.in",
+  email: "Salaryslips@2020technologies.in",
   employeeId: "2020-0001",
 };
 

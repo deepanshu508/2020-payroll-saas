@@ -31,7 +31,7 @@ const STORAGE_KEY = "2020.user.profile";
 export const DEFAULT_PROFILE: UserProfile = {
   firstName: "Rajeev",
   lastName: "Sharma",
-  email: "rajeev@2020technologies.in",
+  email: "Salaryslips@2020technologies.in",
   phone: "+91 98100 11223",
   role: "HR_ADMIN",
   employeeId: "2020-0001",
