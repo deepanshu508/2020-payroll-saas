@@ -2,14 +2,7 @@ import { jsPDF } from "jspdf";
 import type { Payslip } from "./types";
 import { numberToIndianWords, formatDate } from "./format";
 import { LOGO_DATA_URI } from "./payslip-assets";
-
-const COMPANY = {
-  name: "2020 Technologies Pvt. Ltd.",
-  cin: "U72900HR2018PTC074521",
-  pfCode: "HR/DL/2020",
-  esicCode: "31-00-2020",
-  address: "Unit 402, Tower B, Cyber Park, Sector 39, Gurugram, Haryana 122001",
-};
+import { getCompanyProfile, fullCompanyAddress } from "./company";
 
 const PAGE_W = 595.28;
 const MARGIN = 34; // ~12mm (@page margin)
@@ -108,6 +101,7 @@ function loadLogoAspect(): Promise<number> {
 }
 
 export function renderPayslip(doc: jsPDF, p: Payslip, period: string, logoAspectRatio: number) {
+  const company = getCompanyProfile();
   const e = p.earnings;
   const d = p.deductions;
   const employerPf = Math.round(Math.min(e.basic, 15000) * 0.12);
@@ -121,14 +115,14 @@ export function renderPayslip(doc: jsPDF, p: Payslip, period: string, logoAspect
   setFont(doc, "bold");
   doc.setFontSize(11);
   doc.setTextColor(INK[0], INK[1], INK[2]);
-  text(doc, COMPANY.name, MARGIN, detailTop + 11);
+  text(doc, company.companyName, MARGIN, detailTop + 11);
   setFont(doc, "normal");
   doc.setFontSize(8);
   doc.setTextColor(SLATE[0], SLATE[1], SLATE[2]);
-  text(doc, COMPANY.address, MARGIN, detailTop + 22);
+  text(doc, fullCompanyAddress(company), MARGIN, detailTop + 22);
   doc.setFontSize(7.5);
   doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
-  text(doc, `CIN: ${COMPANY.cin} | PF: ${COMPANY.pfCode} | ESIC: ${COMPANY.esicCode}`, MARGIN, detailTop + 33);
+  text(doc, `CIN: ${company.cin} | PF: ${company.pfCode} | ESIC: ${company.esicCode}`, MARGIN, detailTop + 33);
 
   setFont(doc, "normal");
   doc.setFontSize(8.5);

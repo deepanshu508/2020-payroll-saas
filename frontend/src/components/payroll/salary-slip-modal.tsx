@@ -12,15 +12,8 @@ import { Button } from "@/components/ui/button";
 import type { Payslip } from "@/lib/types";
 import { formatINR, formatDate, numberToIndianWords } from "@/lib/format";
 import { downloadPayslipPdf } from "@/lib/pdf";
-
-const COMPANY = {
-  name: "2020 Technologies Pvt. Ltd.",
-  domain: "app.2020technologies.in",
-  cin: "U72900HR2018PTC074521",
-  pfCode: "HR/DL/2020",
-  esicCode: "31-00-2020",
-  address: "Unit 402, Tower B, Cyber Park, Sector 39, Gurugram, Haryana 122001",
-};
+import { useCompany } from "@/lib/company-context";
+import { fullCompanyAddress } from "@/lib/company";
 
 function Line({
   label,
@@ -63,6 +56,8 @@ export function SalarySlipModal({
   open: boolean;
   onOpenChange: (v: boolean) => void;
 }) {
+  const { profile } = useCompany();
+
   if (!payslip) return null;
 
   const e = payslip.earnings;
@@ -75,11 +70,11 @@ export function SalarySlipModal({
           {/* Company header */}
           <div className="border-b-2 border-slate-800 pb-4 text-center">
             <h2 className="text-[18px] font-bold tracking-tight text-[#0F172A]">
-              {COMPANY.name}
+              {profile.companyName}
             </h2>
-            <p className="text-[11px] text-[#475569]">{COMPANY.address}</p>
+            <p className="text-[11px] text-[#475569]">{fullCompanyAddress(profile)}</p>
             <p className="mt-1 text-[11px] text-[#475569]">
-              CIN: {COMPANY.cin} · PF: {COMPANY.pfCode} · ESIC: {COMPANY.esicCode}
+              CIN: {profile.cin} · PF: {profile.pfCode} · ESIC: {profile.esicCode}
             </p>
             <p className="mt-2 text-[14px] font-semibold uppercase tracking-wide text-[#0F172A]">
               Salary Slip — {period}

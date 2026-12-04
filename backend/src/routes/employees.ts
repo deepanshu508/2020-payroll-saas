@@ -387,22 +387,34 @@ router.post(
     const actor = (req as any).actor;
     const { ids } = bulkDeleteSchema.parse(req.body);
 
-    const deleted = await prisma.$transaction(async (tx) => {
-      let count = 0;
-      for (const id of ids) {
-        const existing = await tx.employee.findFirst({
-          where: { id, tenantId },
-          select: { id: true, firstName: true, lastName: true, employeeCode: true },
-        });
-        if (!existing) continue;
-        await tx.payslip.deleteMany({ where: { employeeId: existing.id } });
-        await tx.attendance.deleteMany({ where: { employeeId: existing.id } });
-        await tx.leaveRequest.deleteMany({ where: { employeeId: existing.id } });
-        await tx.salary.deleteMany({ where: { employeeId: existing.id } });
-        await tx.employee.delete({ where: { id: existing.id } });
-        count += 1;
+    // Deduplicate the incoming selection to avoid redundant deletes/dupes.
+    const uniqueIds = [...new Set(ids)];
+
+    const result = await prisma.$transaction(async (tx) => {
+      // Only act on ids that actually belong to this tenant.
+      const existing = await tx.employee.findMany({
+        where: { id: { in: uniqueIds }, tenantId },
+        select: { id: true },
+      });
+      const deletedIds = existing.map((e) => e.id);
+
+      if (deletedIds.length === 0) {
+        return { deletedCount: 0, deletedIds: [] as string[] };
       }
-      return count;
+
+      // Delete every dependent relation before removing the Employee rows so
+      // the transaction never trips a foreign-key constraint, even at scale.
+      await tx.payslip.deleteMany({ where: { employeeId: { in: deletedIds } } });
+      await tx.attendance.deleteMany({ where: { employeeId: { in: deletedIds } } });
+      await tx.leaveRequest.deleteMany({ where: { employeeId: { in: deletedIds } } });
+      await tx.salary.deleteMany({ where: { employeeId: { in: deletedIds } } });
+      await tx.expense.deleteMany({ where: { employeeId: { in: deletedIds } } });
+
+      const deleted = await tx.employee.deleteMany({
+        where: { id: { in: deletedIds } },
+      });
+
+      return { deletedCount: deleted.count, deletedIds };
     });
 
     await writeAudit({
@@ -411,12 +423,16 @@ router.post(
       actorRole: actor.role,
       action: "EMPLOYEES_BULK_DELETED",
       entityType: "Employee",
-      entityId: ids.join(","),
-      afterState: { deletedCount: deleted },
+      entityId: result.deletedIds.join(","),
+      afterState: { deletedCount: result.deletedCount },
       ipAddress: clientIp(req),
     });
 
-    res.json({ ok: true, deletedCount: deleted });
+    res.json({
+      ok: true,
+      deletedCount: result.deletedCount,
+      deletedIds: result.deletedIds,
+    });
   })
 );
 

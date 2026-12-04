@@ -119,9 +119,9 @@ export default function PeoplePage() {
   const loadEmployees = React.useCallback(() => {
     apiFetch<{ data: any[] }>("/api/employees")
       .then((res) => {
-        if (res.data?.length) {
-          setData(res.data.map(mapApiEmployee));
-        }
+        // Always sync to the backend response, including an empty list (so a
+        // full bulk-delete correctly shows "0 employees").
+        setData(Array.isArray(res.data) ? res.data.map(mapApiEmployee) : EMPLOYEES);
       })
       .catch(() => {});
   }, []);
@@ -256,14 +256,24 @@ export default function PeoplePage() {
   const confirmDelete = async () => {
     setDeleting(true);
     try {
-      await apiFetch("/api/employees/bulk-delete", {
-        method: "POST",
-        body: JSON.stringify({ ids: selectedIds }),
-      });
-      toast(`${selectedIds.length} employee(s) deleted`);
+      const res = await apiFetch<{ deletedCount?: number; deletedIds?: string[] }>(
+        "/api/employees/bulk-delete",
+        {
+          method: "POST",
+          body: JSON.stringify({ ids: selectedIds }),
+        }
+      );
+      const deletedIds = res?.deletedIds ?? selectedIds;
+      const deletedCount = res?.deletedCount ?? deletedIds.length;
+
+      // Optimistically drop the deleted rows from local state, then re-fetch
+      // so the count and rows stay in sync with the database.
+      setData((prev) => prev.filter((e) => !deletedIds.includes(e.id)));
       setRowSelection({});
       setDeleteOpen(false);
-      loadEmployees();
+      await loadEmployees();
+
+      toast(`${deletedCount} employee(s) deleted`);
     } catch (e: any) {
       toast(e?.message ?? "Delete failed", "error");
     } finally {

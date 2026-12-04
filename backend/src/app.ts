@@ -5,6 +5,7 @@ import { tenantContext } from "./middleware/tenant";
 import { authContext } from "./middleware/auth";
 import { errorHandler } from "./middleware/error";
 import authRouter from "./routes/auth";
+import companyRouter from "./routes/company";
 import employeesRouter from "./routes/employees";
 import payrollRouter from "./routes/payroll";
 import attendanceRouter from "./routes/attendance";
@@ -28,6 +29,7 @@ export function createApp() {
   app.use("/api", tenantContext);
   app.use("/api", authContext);
   app.use("/api/auth", authRouter);
+  app.use("/api/company", companyRouter);
   app.use("/api/employees", employeesRouter);
   app.use("/api/payroll", payrollRouter);
   app.use("/api/attendance", attendanceRouter);

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Building2, MapPin, Globe, Save } from "lucide-react";
+import { Building2, MapPin, Globe, Save, Loader2 } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -14,16 +14,47 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useCompany } from "@/lib/company-context";
+import { INDIAN_STATES_UTS, type CompanyProfile } from "@/lib/company";
+import { toast } from "@/lib/toast";
 
 export default function CompanyPage() {
+  const { profile, save } = useCompany();
+  const [form, setForm] = React.useState<CompanyProfile>(profile);
+  const [saving, setSaving] = React.useState(false);
+
+  // Keep the form in sync once the profile is loaded (or saved elsewhere).
+  React.useEffect(() => {
+    setForm(profile);
+  }, [profile]);
+
+  const set = (key: keyof CompanyProfile, value: string) =>
+    setForm((f) => ({ ...f, [key]: value }));
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      await save(form);
+      toast("Company profile saved");
+    } catch (e: any) {
+      toast(e?.message ?? "Could not save company profile", "error");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <div>
       <PageHeader
         title="Company Profile"
         description="Legal entity, statutory and regional configuration"
         actions={
-          <Button>
-            <Save className="h-4 w-4" strokeWidth={1.5} />
+          <Button onClick={handleSave} disabled={saving}>
+            {saving ? (
+              <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} />
+            ) : (
+              <Save className="h-4 w-4" strokeWidth={1.5} />
+            )}
             Save Changes
           </Button>
         }
@@ -40,26 +71,41 @@ export default function CompanyPage() {
           <CardContent className="space-y-3">
             <div className="space-y-1.5">
               <Label>Company name</Label>
-              <Input defaultValue="2020 Technologies Pvt. Ltd." />
+              <Input
+                value={form.companyName}
+                onChange={(e) => set("companyName", e.target.value)}
+              />
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label>GSTIN</Label>
-                <Input defaultValue="06AABC2020T1Z1" />
+                <Input
+                  value={form.gstin}
+                  onChange={(e) => set("gstin", e.target.value)}
+                />
               </div>
               <div className="space-y-1.5">
                 <Label>PAN</Label>
-                <Input defaultValue="AABC2020T" />
+                <Input
+                  value={form.pan}
+                  onChange={(e) => set("pan", e.target.value)}
+                />
               </div>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label>CIN</Label>
-                <Input defaultValue="U72900HR2018PTC074521" />
+                <Input
+                  value={form.cin}
+                  onChange={(e) => set("cin", e.target.value)}
+                />
               </div>
               <div className="space-y-1.5">
                 <Label>LOP / PF establishment code</Label>
-                <Input defaultValue="HR/DL/2020" />
+                <Input
+                  value={form.pfCode}
+                  onChange={(e) => set("pfCode", e.target.value)}
+                />
               </div>
             </div>
           </CardContent>
@@ -75,30 +121,41 @@ export default function CompanyPage() {
           <CardContent className="space-y-3">
             <div className="space-y-1.5">
               <Label>Address</Label>
-              <Input defaultValue="Unit 402, Tower B, Cyber Park, Sector 39" />
+              <Input
+                value={form.address}
+                onChange={(e) => set("address", e.target.value)}
+              />
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label>City</Label>
-                <Input defaultValue="Gurugram" />
+                <Input
+                  value={form.city}
+                  onChange={(e) => set("city", e.target.value)}
+                />
               </div>
               <div className="space-y-1.5">
                 <Label>State</Label>
-                <Select defaultValue="hr">
+                <Select value={form.state} onValueChange={(v) => set("state", v)}>
                   <SelectTrigger>
-                    <SelectValue />
+                    <SelectValue placeholder="Select state" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="hr">Haryana</SelectItem>
-                    <SelectItem value="mh">Maharashtra</SelectItem>
-                    <SelectItem value="ka">Karnataka</SelectItem>
+                    {INDIAN_STATES_UTS.map((state) => (
+                      <SelectItem key={state} value={state}>
+                        {state}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
             </div>
             <div className="space-y-1.5">
               <Label>Pincode</Label>
-              <Input defaultValue="122001" />
+              <Input
+                value={form.pincode}
+                onChange={(e) => set("pincode", e.target.value)}
+              />
             </div>
           </CardContent>
         </Card>
