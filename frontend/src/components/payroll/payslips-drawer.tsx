@@ -24,7 +24,13 @@ import { formatINR } from "@/lib/format";
 import { apiFetch } from "@/lib/api";
 import { toast } from "@/lib/toast";
 import { SalarySlipModal } from "@/components/payroll/salary-slip-modal";
-import { downloadPayslipPdf, downloadAllPayslipsPdf } from "@/lib/pdf";
+import { downloadPayslipPdf, downloadAllPayslipsPdf, payslipToPdfBase64 } from "@/lib/pdf";
+
+interface EmailResult {
+  sentCount: number;
+  failedCount: number;
+  errors: { email: string; reason: string }[];
+}
 
 export function PayslipsDrawer({
   run,
@@ -40,6 +46,7 @@ export function PayslipsDrawer({
   const [selected, setSelected] = React.useState<Payslip | null>(null);
   const [slipOpen, setSlipOpen] = React.useState(false);
   const [dispatching, setDispatching] = React.useState(false);
+  const [emailingId, setEmailingId] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     if (!open || !run) return;
@@ -95,19 +102,93 @@ export function PayslipsDrawer({
     toast("Bank NEFT CSV downloaded");
   };
 
+  const handleEmailResult = (res: EmailResult, total: number) => {
+    if (res.sentCount > 0) {
+      toast(
+        `Sent ${res.sentCount} of ${total} payslips from Salaryslips@2020technologies.in`
+      );
+    }
+    if (res.failedCount > 0) {
+      const reason = res.errors?.[0]?.reason ?? "unknown error";
+      toast(`Failed to send ${res.failedCount} payslip(s): ${reason}`, "error");
+    }
+  };
+
+  const CHUNK_SIZE = 5;
+
   const emailAll = async () => {
-    if (!run) return;
+    if (!batch || !run) return;
     setDispatching(true);
     try {
-      const res = await apiFetch<{ count: number }>(
-        `/api/payroll/${run.id}/payslips/notify`,
-        { method: "POST", body: JSON.stringify({ type: "email" }) }
+      const items = await Promise.all(
+        batch.employees.map(async (p) => {
+          const { fileName, base64 } = await payslipToPdfBase64(p, batch.period);
+          return {
+            employeeId: p.employeeId,
+            employeeCode: p.employeeCode,
+            name: p.name,
+            pdfBase64: base64,
+            fileName,
+          };
+        })
       );
-      toast(`${res.count} payslips dispatched via email`);
-    } catch {
-      toast("Email dispatch failed — check backend", "error");
+
+      let sentCount = 0;
+      let failedCount = 0;
+      const errors: { email: string; reason: string }[] = [];
+
+      for (let i = 0; i < items.length; i += CHUNK_SIZE) {
+        const chunk = items.slice(i, i + CHUNK_SIZE);
+        const res = await apiFetch<EmailResult>("/api/payroll/email-payslips", {
+          method: "POST",
+          body: JSON.stringify({ period: batch.period, items: chunk }),
+        });
+        sentCount += res.sentCount ?? 0;
+        failedCount += res.failedCount ?? 0;
+        if (res.errors?.length) errors.push(...res.errors);
+      }
+
+      if (sentCount > 0) {
+        toast(
+          `Sent ${sentCount} of ${items.length} payslips from Salaryslips@2020technologies.in`
+        );
+      }
+      if (failedCount > 0) {
+        const reason = errors[0]?.reason ?? "unknown error";
+        toast(`Failed to send ${failedCount} payslip(s): ${reason}`, "error");
+      }
+    } catch (e: any) {
+      toast(e?.message ?? "Email dispatch failed — check backend", "error");
     } finally {
       setDispatching(false);
+    }
+  };
+
+  const emailOne = async (p: Payslip) => {
+    if (!batch) return;
+    setEmailingId(p.employeeId);
+    try {
+      const { fileName, base64 } = await payslipToPdfBase64(p, batch.period);
+      const res = await apiFetch<EmailResult>("/api/payroll/email-payslips", {
+        method: "POST",
+        body: JSON.stringify({
+          period: batch.period,
+          items: [
+            {
+              employeeId: p.employeeId,
+              employeeCode: p.employeeCode,
+              name: p.name,
+              pdfBase64: base64,
+              fileName,
+            },
+          ],
+        }),
+      });
+      handleEmailResult(res, 1);
+    } catch (e: any) {
+      toast(e?.message ?? "Email failed — check backend", "error");
+    } finally {
+      setEmailingId(null);
     }
   };
 
@@ -214,6 +295,20 @@ export function PayslipsDrawer({
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center justify-end gap-1">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 text-accent hover:bg-[#EFF6FF]"
+                            title="Email PDF"
+                            disabled={emailingId === p.employeeId}
+                            onClick={() => emailOne(p)}
+                          >
+                            {emailingId === p.employeeId ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.5} />
+                            ) : (
+                              <Mail className="h-3.5 w-3.5" strokeWidth={1.5} />
+                            )}
+                          </Button>
                           <Button
                             variant="ghost"
                             size="icon"

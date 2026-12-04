@@ -1,4 +1,4 @@
-export interface CompanyProfile {
+﻿export interface CompanyProfile {
   companyName: string;
   address: string;
   city: string;
@@ -14,7 +14,7 @@ export interface CompanyProfile {
 const STORAGE_KEY = "2020.company.profile";
 
 export const DEFAULT_COMPANY: CompanyProfile = {
-  companyName: "2020 Technologies Pvt. Ltd.",
+  companyName: "2020Technologies Pvt. Ltd.",
   address: "Unit 402, Tower B, Cyber Park, Sector 39",
   city: "Gurugram",
   state: "Haryana",

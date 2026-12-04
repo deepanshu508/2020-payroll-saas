@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import * as React from "react";
 import { Plus, Pencil, Trash2, IndianRupee } from "lucide-react";
@@ -49,7 +49,7 @@ export default function SalaryStructuresPage() {
 
       <Card>
         <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
-          <CardTitle>Default Structure — 2020 Technologies</CardTitle>
+          <CardTitle>Default Structure â€” 2020Technologies</CardTitle>
           <Badge variant="slate">Active</Badge>
         </CardHeader>
         <CardContent>
@@ -120,8 +120,8 @@ export default function SalaryStructuresPage() {
             <CardTitle>CTC breakup example</CardTitle>
           </CardHeader>
           <CardContent className="text-[12px] text-muted-foreground">
-            Basic ₹15,000 · HRA 40% of remaining · Special 60% of remaining ·
-            Employer PF ₹1,800 (not deducted from net pay). Gross = Basic + HRA +
+            Basic â‚¹15,000 Â· HRA 40% of remaining Â· Special 60% of remaining Â·
+            Employer PF â‚¹1,800 (not deducted from net pay). Gross = Basic + HRA +
             Special.
           </CardContent>
         </Card>
@@ -130,8 +130,8 @@ export default function SalaryStructuresPage() {
             <CardTitle>Statutory caps</CardTitle>
           </CardHeader>
           <CardContent className="text-[12px] text-muted-foreground">
-            PF computed on wages up to ₹15,000. ESIC applies below ₹21,000 gross.
-            Professional Tax slabs vary by state (MH ₹200, KA ₹200, HR ₹200).
+            PF computed on wages up to â‚¹15,000. ESIC applies below â‚¹21,000 gross.
+            Professional Tax slabs vary by state (MH â‚¹200, KA â‚¹200, HR â‚¹200).
           </CardContent>
         </Card>
       </div>

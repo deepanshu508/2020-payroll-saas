@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import * as React from "react";
 import Link from "next/link";
@@ -99,7 +99,7 @@ function Navbar() {
         <Link href="/" className="flex items-center">
           <img
             src="/2020-logo.png"
-            alt="2020 Technologies"
+            alt="2020Technologies"
             className="h-10 w-auto object-contain"
           />
         </Link>
@@ -154,7 +154,7 @@ function Hero({ onBookDemo }: { onBookDemo: () => void }) {
           className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200/70 bg-white/80 px-3 py-1 text-[12px] font-medium text-indigo-700 backdrop-blur"
         >
           <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.5} />
-          Payroll &amp; Statutory Compliance · Built for India
+          Payroll &amp; Statutory Compliance Â· Built for India
         </motion.span>
 
         <motion.h1
@@ -187,7 +187,7 @@ function Hero({ onBookDemo }: { onBookDemo: () => void }) {
           className="mt-7 flex flex-wrap items-center justify-center gap-3"
         >
           <Link href="/dashboard" className={btnPrimary}>
-            Start Free — Launch Dashboard
+            Start Free â€” Launch Dashboard
             <ArrowRight
               className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1"
               strokeWidth={1.5}
@@ -250,7 +250,7 @@ function PayrollDashboardPreview() {
         </span>
         <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-[#F0FDF4] px-2.5 py-0.5 text-[11px] font-semibold text-[#15803D]">
           <Check className="h-3 w-3" strokeWidth={2} />
-          Ran in 4 mins — 0 flags
+          Ran in 4 mins â€” 0 flags
         </span>
       </div>
 
@@ -299,7 +299,7 @@ function PayrollDashboardPreview() {
               &quot;How much PF &amp; ESIC is due this month?&quot;
             </p>
             <p className="mt-1.5 text-[13px] font-medium tabular-nums text-white">
-              ₹4,28,500 ready for ECR filing.
+              â‚¹4,28,500 ready for ECR filing.
             </p>
           </div>
         </div>
@@ -315,7 +315,7 @@ function PayrollTab() {
       <div className="grid grid-cols-3 gap-2.5">
         <PreviewKpi
           label="Monthly Net Payroll"
-          value="₹1,04,28,500"
+          value="â‚¹1,04,28,500"
           className="bg-gradient-to-br from-violet-100 to-sky-100"
         />
         <PreviewKpi
@@ -338,7 +338,7 @@ function PayrollTab() {
             November Payroll
           </span>
           <span className="text-[11px] tabular-nums text-[#15803D]">
-            Processing…
+            Processingâ€¦
           </span>
         </div>
         <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
@@ -353,10 +353,10 @@ function PayrollTab() {
       <div className="rounded-lg border border-slate-200 bg-white p-3">
         <div className="space-y-2">
           {[
-            { label: "PF (ECR)", value: "₹2,14,250" },
-            { label: "ESIC", value: "₹1,42,500" },
-            { label: "Professional Tax", value: "₹28,400" },
-            { label: "TDS", value: "₹7,05,600" },
+            { label: "PF (ECR)", value: "â‚¹2,14,250" },
+            { label: "ESIC", value: "â‚¹1,42,500" },
+            { label: "Professional Tax", value: "â‚¹28,400" },
+            { label: "TDS", value: "â‚¹7,05,600" },
           ].map((r) => (
             <div
               key={r.label}
@@ -411,7 +411,7 @@ function EcrTab() {
         </div>
       ))}
       <div className="rounded-lg border border-emerald-200 bg-[#F0FDF4] px-3 py-2.5 text-center text-[12px] font-medium text-[#15803D]">
-        ECR challans ready — auto-generated &amp; reconciled
+        ECR challans ready â€” auto-generated &amp; reconciled
       </div>
     </div>
   );
@@ -497,7 +497,7 @@ function PreviewKpi({
 }
 
 /* ================================================================== */
-/* Marquee — trusted by                                                */
+/* Marquee â€” trusted by                                                */
 /* ================================================================== */
 const CLIENTS = [
   { name: "Cars24", mark: "ring", className: "font-semibold tracking-tight" },
@@ -614,10 +614,10 @@ const WALKTHROUGH: StickyScrollItem[] = [
         </div>
         <div className="space-y-2">
           {[
-            { label: "Gross salary", value: "₹1,42,20,000" },
-            { label: "LOP deduction (3 emp)", value: "-₹18,400", neg: true },
-            { label: "PF + ESIC + PT + TDS", value: "-₹17,62,000", neg: true },
-            { label: "Net payable", value: "₹1,04,28,500", strong: true },
+            { label: "Gross salary", value: "â‚¹1,42,20,000" },
+            { label: "LOP deduction (3 emp)", value: "-â‚¹18,400", neg: true },
+            { label: "PF + ESIC + PT + TDS", value: "-â‚¹17,62,000", neg: true },
+            { label: "Net payable", value: "â‚¹1,04,28,500", strong: true },
           ].map((r) => (
             <div
               key={r.label}
@@ -651,7 +651,7 @@ const WALKTHROUGH: StickyScrollItem[] = [
   {
     title: "100% Indian Statutory Compliance",
     description:
-      "Auto-generated EPF ECR, ESIC contributions, state-wise Professional Tax and TDS 24Q returns — filed on time, every time, with zero manual reconciliation.",
+      "Auto-generated EPF ECR, ESIC contributions, state-wise Professional Tax and TDS 24Q returns â€” filed on time, every time, with zero manual reconciliation.",
     content: (
       <MockFrame>
         <div className="mb-3 flex items-center justify-between">
@@ -696,7 +696,7 @@ const WALKTHROUGH: StickyScrollItem[] = [
   {
     title: "Hire-to-Pay Candidate Onboarding",
     description:
-      "Sync candidates straight from the 2020 Technologies recruitment pipeline into payroll. Bulk CSV intake, digital KYC and salary structure assignment in minutes.",
+      "Sync candidates straight from the 2020Technologies recruitment pipeline into payroll. Bulk CSV intake, digital KYC and salary structure assignment in minutes.",
     content: (
       <MockFrame>
         <div className="mb-3 flex items-center justify-between">
@@ -741,7 +741,7 @@ const WALKTHROUGH: StickyScrollItem[] = [
   {
     title: "Smart Shift, Overtime & GPS Attendance",
     description:
-      "Real-time web clock-in, geofenced GPS attendance, overtime rules and one-click regularization approvals — synced directly into payroll.",
+      "Real-time web clock-in, geofenced GPS attendance, overtime rules and one-click regularization approvals â€” synced directly into payroll.",
     content: (
       <MockFrame>
         <div className="mb-3 flex items-center justify-between">
@@ -753,7 +753,7 @@ const WALKTHROUGH: StickyScrollItem[] = [
           </span>
         </div>
         <div className="mb-3 flex items-center justify-between rounded-md bg-[#0F172A] px-3 py-2.5 text-white">
-          <span className="text-[12px] text-white/80">Shift 09:30 – 18:30 IST</span>
+          <span className="text-[12px] text-white/80">Shift 09:30 â€“ 18:30 IST</span>
           <span className="font-mono text-[16px] font-semibold tabular-nums">
             14:42:08
           </span>
@@ -804,7 +804,7 @@ function ProductWalkthrough() {
           The entire employee lifecycle, on autopilot
         </h2>
         <p className="mt-3 text-[14px] text-[#475569]">
-          Scroll to see how 2020 Technologies turns HR busywork into background
+          Scroll to see how 2020Technologies turns HR busywork into background
           automation.
         </p>
       </div>
@@ -832,7 +832,7 @@ function BentoShowcase() {
             Four pillars, one platform
           </h2>
           <p className="mt-3 text-[14px] text-[#475569]">
-            Everything your HR and finance teams need — unified and automated.
+            Everything your HR and finance teams need â€” unified and automated.
           </p>
         </div>
 
@@ -867,7 +867,7 @@ function BentoShowcase() {
                     Net payable this month
                   </span>
                   <span className="text-[14px] font-semibold tabular-nums">
-                    ₹1,04,28,500
+                    â‚¹1,04,28,500
                   </span>
                 </div>
               </div>
@@ -903,7 +903,7 @@ function BentoShowcase() {
                     October payslip
                   </span>
                   <span className="text-[14px] font-semibold tabular-nums">
-                    ₹98,420
+                    â‚¹98,420
                   </span>
                 </div>
               </div>
@@ -1020,7 +1020,7 @@ function PayrollEstimator() {
                 <div className="flex items-center justify-between">
                   <Label className="text-slate-300">Average monthly CTC</Label>
                   <span className="text-[13px] font-semibold tabular-nums text-white">
-                    ₹{inr(monthlyCtc)}
+                    â‚¹{inr(monthlyCtc)}
                   </span>
                 </div>
                 <input
@@ -1033,8 +1033,8 @@ function PayrollEstimator() {
                   className="mt-2 w-full accent-[#F45B43]"
                 />
                 <div className="flex justify-between text-[10px] text-slate-500">
-                  <span>₹25k</span>
-                  <span>₹1.5L</span>
+                  <span>â‚¹25k</span>
+                  <span>â‚¹1.5L</span>
                 </div>
               </div>
 
@@ -1063,20 +1063,20 @@ function PayrollEstimator() {
             </div>
 
             <div className="mt-4 space-y-3">
-              <EstRow label="Gross payroll" value={`₹${inr(monthlyCtc * employees)}`} />
-              <EstRow label="Employee PF (12%)" value={`₹${inr(employeePf * employees)}`} />
-              <EstRow label="Employee ESIC (0.75%)" value={`₹${inr(employeeEsic * employees)}`} />
-              <EstRow label="Professional Tax" value={`₹${inr(pt * employees)}`} />
-              <EstRow label="TDS (est.)" value={`₹${inr(tdsMonthly * employees)}`} />
+              <EstRow label="Gross payroll" value={`â‚¹${inr(monthlyCtc * employees)}`} />
+              <EstRow label="Employee PF (12%)" value={`â‚¹${inr(employeePf * employees)}`} />
+              <EstRow label="Employee ESIC (0.75%)" value={`â‚¹${inr(employeeEsic * employees)}`} />
+              <EstRow label="Professional Tax" value={`â‚¹${inr(pt * employees)}`} />
+              <EstRow label="TDS (est.)" value={`â‚¹${inr(tdsMonthly * employees)}`} />
               <div className="border-t border-slate-200 pt-3">
                 <EstRow
                   label="Total employee deductions"
-                  value={`₹${inr(perEmpDeduction * employees)}`}
+                  value={`â‚¹${inr(perEmpDeduction * employees)}`}
                   negative
                 />
                 <EstRow
                   label="Employer contribution (PF + ESIC)"
-                  value={`₹${inr(perEmpEmployer * employees)}`}
+                  value={`â‚¹${inr(perEmpEmployer * employees)}`}
                 />
               </div>
             </div>
@@ -1084,10 +1084,10 @@ function PayrollEstimator() {
             <div className="mt-5 rounded-lg bg-gradient-to-r from-indigo-600 to-blue-600 p-4 text-white">
               <div className="text-[12px] text-white/80">Net monthly payout</div>
               <div className="mt-1 text-[28px] font-semibold tabular-nums">
-                ₹{inr(totalNet)}
+                â‚¹{inr(totalNet)}
               </div>
               <div className="mt-1 text-[11px] text-white/70">
-                {employees} employees · {state}
+                {employees} employees Â· {state}
               </div>
             </div>
 
@@ -1096,7 +1096,7 @@ function PayrollEstimator() {
                 HR hours saved
               </span>
               <span className="text-[14px] font-semibold tabular-nums text-[#15803D]">
-                ≈ {inr(hoursSaved)} hrs / month
+                â‰ˆ {inr(hoursSaved)} hrs / month
               </span>
             </div>
 
@@ -1158,7 +1158,7 @@ const PLANS = [
   },
   {
     name: "Growth",
-    price: "₹49",
+    price: "â‚¹49",
     cadence: "per employee / month",
     blurb: "For scaling teams that need full statutory automation.",
     features: [
@@ -1275,7 +1275,7 @@ function Footer() {
             <div className="flex items-center">
               <img
                 src="/2020-logo.png"
-                alt="2020 Technologies"
+                alt="2020Technologies"
                 className="h-10 w-auto object-contain brightness-0 invert"
               />
             </div>
@@ -1338,7 +1338,7 @@ function Footer() {
 
         <div className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-white/10 pt-6 sm:flex-row">
           <p className="text-[12px] text-slate-500">
-            © {new Date().getFullYear()} 2020 Technologies. All rights reserved.
+            Â© {new Date().getFullYear()} 2020Technologies. All rights reserved.
           </p>
           <p className="text-[12px] text-slate-500">app.2020technologies.in</p>
         </div>
@@ -1392,7 +1392,7 @@ function DemoDialog({
             <DialogHeader>
               <DialogTitle>Book a live demo</DialogTitle>
               <DialogDescription>
-                See 2020 Technologies in action with your own data.
+                See 2020Technologies in action with your own data.
               </DialogDescription>
             </DialogHeader>
             <form onSubmit={submit} className="space-y-3">
@@ -1412,9 +1412,9 @@ function DemoDialog({
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="1-25">1 – 25</SelectItem>
-                      <SelectItem value="25-100">25 – 100</SelectItem>
-                      <SelectItem value="100-500">100 – 500</SelectItem>
+                      <SelectItem value="1-25">1 â€“ 25</SelectItem>
+                      <SelectItem value="25-100">25 â€“ 100</SelectItem>
+                      <SelectItem value="100-500">100 â€“ 500</SelectItem>
                       <SelectItem value="500+">500+</SelectItem>
                     </SelectContent>
                   </Select>

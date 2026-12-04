@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -16,7 +16,7 @@ export function Sidebar() {
       <div className="flex h-14 items-center border-b border-slate-200 px-4">
         <img
           src="/2020-logo.png"
-          alt="2020 Technologies"
+          alt="2020Technologies"
           className="h-9 w-auto object-contain"
         />
       </div>

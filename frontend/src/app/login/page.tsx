@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import * as React from "react";
 import Link from "next/link";
@@ -53,7 +53,7 @@ export default function LoginPage() {
         <Link href="/" className="relative flex items-center">
           <img
             src="/2020-logo.png"
-            alt="2020 Technologies"
+            alt="2020Technologies"
             className="h-10 w-auto object-contain brightness-0 invert"
           />
         </Link>
@@ -70,12 +70,12 @@ export default function LoginPage() {
           </p>
           <div className="mt-8 flex items-center gap-2 text-[12px] text-slate-400">
             <ShieldCheck className="h-4 w-4 text-emerald-400" strokeWidth={1.5} />
-            SOC 2-aligned · AES-256 · Full audit trail
+            SOC 2-aligned Â· AES-256 Â· Full audit trail
           </div>
         </div>
 
         <p className="relative text-[12px] text-slate-500">
-          © {new Date().getFullYear()} 2020 Technologies
+          Â© {new Date().getFullYear()} 2020Technologies
         </p>
       </div>
 
@@ -86,7 +86,7 @@ export default function LoginPage() {
             <Link href="/" className="flex items-center">
               <img
                 src="/2020-logo.png"
-                alt="2020 Technologies"
+                alt="2020Technologies"
                 className="h-10 w-auto object-contain"
               />
             </Link>
@@ -121,7 +121,7 @@ export default function LoginPage() {
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
+                placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
                 autoComplete="current-password"
               />
             </div>

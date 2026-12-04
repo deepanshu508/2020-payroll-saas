@@ -2,6 +2,8 @@ import { Router } from "express";
 import { prisma } from "../lib/prisma";
 import { asyncHandler, HttpError } from "../middleware/error";
 import { writeAudit, clientIp } from "../lib/audit";
+import { sendMail, isSmtpConfigured } from "../lib/mailer";
+import { config } from "../config";
 import {
   RATES,
   computeSalary,
@@ -474,15 +476,13 @@ router.post(
   })
 );
 
-// Record email dispatch / NEFT export audit events.
+// Record NEFT export audit events (real SMTP email lives in /email-payslips).
 router.post(
   "/:id/payslips/notify",
   asyncHandler(async (req, res) => {
     const tenantId = (req as any).tenantId as string;
     const actor = (req as any).actor;
-    const { type } = z
-      .object({ type: z.enum(["email", "neft"]) })
-      .parse(req.body);
+    const { type } = z.object({ type: z.enum(["neft"]) }).parse(req.body);
 
     const run = await prisma.payrollRun.findFirst({
       where: { id: req.params.id, tenantId },
@@ -490,13 +490,12 @@ router.post(
     if (!run) throw new HttpError(404, "Payroll run not found");
 
     const count = await prisma.employee.count({ where: { tenantId } });
-    const action = type === "email" ? "PAYSLIPS_EMAILED" : "PAYSLIPS_NEFT_EXPORTED";
 
     await writeAudit({
       tenantId,
       actorName: actor.name,
       actorRole: actor.role,
-      action,
+      action: "PAYSLIPS_NEFT_EXPORTED",
       entityType: "PayrollRun",
       entityId: run.id,
       afterState: { period: run.period, count },
@@ -504,6 +503,94 @@ router.post(
     });
 
     res.json({ ok: true, count });
+  })
+);
+
+const emailPayslipsSchema = z.object({
+  period: z.string().optional(),
+  items: z
+    .array(
+      z.object({
+        employeeId: z.string().min(1),
+        employeeCode: z.string().optional(),
+        name: z.string().optional(),
+        pdfBase64: z.string().min(1),
+        fileName: z.string().optional(),
+      })
+    )
+    .min(1),
+});
+
+// Email generated payslip PDFs to employees via SMTP (nodemailer).
+router.post(
+  "/email-payslips",
+  asyncHandler(async (req, res) => {
+    const tenantId = (req as any).tenantId as string;
+    const actor = (req as any).actor;
+    const { period, items } = emailPayslipsSchema.parse(req.body);
+
+    if (!isSmtpConfigured()) {
+      throw new HttpError(
+        400,
+        "SMTP not configured: set real 16-digit Gmail App Password in SMTP_PASS"
+      );
+    }
+
+    const periodLabel = period || "this month";
+    const subject = `Your payslip for ${periodLabel}`;
+
+    let sentCount = 0;
+    const errors: { email: string; reason: string }[] = [];
+
+    for (const item of items) {
+      const employee = await prisma.employee.findFirst({
+        where: { id: item.employeeId, tenantId },
+        select: { email: true, firstName: true, lastName: true },
+      });
+
+      const to = employee?.email;
+      if (!to) {
+        errors.push({ email: "", reason: "Employee email not found" });
+        continue;
+      }
+
+      const name =
+        item.name ||
+        (employee ? `${employee.firstName} ${employee.lastName}`.trim() : "Employee");
+
+      try {
+        const fileName =
+          item.fileName ||
+          `Payslip_${item.employeeCode || item.employeeId}_${periodLabel.replace(/\s+/g, "_")}.pdf`;
+
+        await sendMail({
+          to,
+          subject,
+          html: `<p>Dear ${name},</p><p>Please find your payslip for ${periodLabel} attached.</p><p>— ${config.smtp.fromName}</p>`,
+          attachments: [
+            { filename: fileName, content: item.pdfBase64, encoding: "base64" },
+          ],
+        });
+
+        sentCount += 1;
+      } catch (e: any) {
+        errors.push({ email: to, reason: e?.message ?? "Failed to send email" });
+      }
+    }
+
+    if (sentCount > 0) {
+      await writeAudit({
+        tenantId,
+        actorName: actor.name,
+        actorRole: actor.role,
+        action: "PAYSLIPS_EMAILED",
+        entityType: "PayrollRun",
+        afterState: { period, sentCount, failedCount: errors.length },
+        ipAddress: clientIp(req),
+      });
+    }
+
+    res.json({ sentCount, failedCount: errors.length, errors });
   })
 );
 

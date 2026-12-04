@@ -9,6 +9,7 @@ import companyRouter from "./routes/company";
 import employeesRouter from "./routes/employees";
 import profileRouter from "./routes/profile";
 import payrollRouter from "./routes/payroll";
+import settingsRouter from "./routes/settings";
 import attendanceRouter from "./routes/attendance";
 import leaveRouter from "./routes/leave";
 import statutoryRouter from "./routes/statutory";
@@ -19,7 +20,8 @@ export function createApp() {
   const app = express();
 
   app.use(cors({ origin: config.corsOrigins }));
-  app.use(express.json());
+  app.use(express.json({ limit: "25mb" }));
+  app.use(express.urlencoded({ extended: true, limit: "25mb" }));
 
   // Health check
   app.get("/health", (_req, res) => {
@@ -34,6 +36,7 @@ export function createApp() {
   app.use("/api/profile", profileRouter);
   app.use("/api/employees", employeesRouter);
   app.use("/api/payroll", payrollRouter);
+  app.use("/api/settings", settingsRouter);
   app.use("/api/attendance", attendanceRouter);
   app.use("/api/leave", leaveRouter);
   app.use("/api/statutory", statutoryRouter);

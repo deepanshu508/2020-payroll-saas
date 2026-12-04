@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+﻿import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import { Toaster } from "@/components/ui/toaster";
 import "./globals.css";
@@ -10,9 +10,9 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "2020 Technologies — HRMS & Payroll SaaS",
+  title: "2020Technologies â€” HRMS & Payroll SaaS",
   description:
-    "Multi-tenant Indian HRMS & Payroll platform for 2020 Technologies.",
+    "Multi-tenant Indian HRMS & Payroll platform for 2020Technologies.",
 };
 
 export default function RootLayout({

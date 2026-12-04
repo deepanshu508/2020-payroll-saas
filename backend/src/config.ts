@@ -1,4 +1,4 @@
-import "dotenv/config";
+﻿import "dotenv/config";
 
 const defaultCorsOrigins = [
   "https://app.2020technologies.in",
@@ -27,6 +27,6 @@ export const config = {
     pass: process.env.SMTP_PASS ?? "",
     fromEmail:
       process.env.SMTP_FROM_EMAIL ?? "Salaryslips@2020technologies.in",
-    fromName: process.env.SMTP_FROM_NAME ?? "2020 Technologies Payroll",
+    fromName: process.env.SMTP_FROM_NAME ?? "2020Technologies Payroll",
   },
 };

@@ -359,19 +359,32 @@ export function renderPayslip(doc: jsPDF, p: Payslip, period: string, logoAspect
 
 export async function downloadPayslipPdf(payslip: Payslip, period: string) {
   const aspect = await loadLogoAspect();
-  const doc = new jsPDF({ unit: "pt", format: "a4" });
+  const doc = new jsPDF({ unit: "pt", format: "a4", compress: true });
   renderPayslip(doc, payslip, period, aspect);
   doc.save(`Payslip_${payslip.employeeCode}_${period.replace(/\s+/g, "_")}.pdf`);
 }
 
 export async function downloadAllPayslipsPdf(payslips: Payslip[], period: string) {
   const aspect = await loadLogoAspect();
-  const doc = new jsPDF({ unit: "pt", format: "a4" });
+  const doc = new jsPDF({ unit: "pt", format: "a4", compress: true });
   payslips.forEach((p, i) => {
     if (i > 0) doc.addPage();
     renderPayslip(doc, p, period, aspect);
   });
   doc.save(`Payslips_${period.replace(/\s+/g, "_")}.pdf`);
+}
+
+export async function payslipToPdfBase64(
+  payslip: Payslip,
+  period: string
+): Promise<{ fileName: string; base64: string }> {
+  const aspect = await loadLogoAspect();
+  const doc = new jsPDF({ unit: "pt", format: "a4", compress: true });
+  renderPayslip(doc, payslip, period, aspect);
+  const dataUri = doc.output("datauristring") as unknown as string;
+  const base64 = dataUri.split(",")[1] ?? "";
+  const fileName = `Payslip_${payslip.employeeCode}_${period.replace(/\s+/g, "_")}.pdf`;
+  return { fileName, base64 };
 }
 
 export function printPayslip() {

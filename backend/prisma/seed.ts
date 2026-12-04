@@ -1,4 +1,4 @@
-import { PrismaClient } from "@prisma/client";
+﻿import { PrismaClient } from "@prisma/client";
 import { hashPassword } from "../src/lib/password";
 import { computeSalary } from "../src/lib/salary";
 
@@ -260,10 +260,10 @@ async function seedPayroll(tenantId: string, employeeCount: number) {
 
 async function seedStatutory(tenantId: string) {
   const filings = [
-    { name: "PF (EPF) — ECR Challan", period: "Nov 2026", due: "2026-12-15", amount: 214250, status: "Due" },
+    { name: "PF (EPF) â€” ECR Challan", period: "Nov 2026", due: "2026-12-15", amount: 214250, status: "Due" },
     { name: "ESIC Contribution", period: "Nov 2026", due: "2026-12-15", amount: 142500, status: "Due" },
     { name: "Professional Tax (Multi-state)", period: "Nov 2026", due: "2026-11-30", amount: 28400, status: "Due" },
-    { name: "TDS Return — Form 24Q", period: "Q3 2026", due: "2027-01-15", amount: 705600, status: "Due" },
+    { name: "TDS Return â€” Form 24Q", period: "Q3 2026", due: "2027-01-15", amount: 705600, status: "Due" },
   ];
   for (const f of filings) {
     const { due, ...rest } = f;
@@ -312,12 +312,12 @@ async function seedAuditHistory(tenantId: string) {
 }
 
 async function main() {
-  console.log("Clearing existing data…");
+  console.log("Clearing existing dataâ€¦");
   await clearData();
 
-  console.log("Seeding primary tenant: 2020 Technologies");
+  console.log("Seeding primary tenant: 2020Technologies");
   const primary = await seedTenant(
-    { name: "2020 Technologies", domain: "2020technologies.in", plan: "Enterprise", seats: 142, maxSeats: 250 },
+    { name: "2020Technologies", domain: "2020technologies.in", plan: "Enterprise", seats: 142, maxSeats: 250 },
     PRIMARY_EMPLOYEES,
     [
       { name: "Rajeev Sharma", email: "Salaryslips@2020technologies.in", role: "HR_ADMIN", employeeCode: "2020-0001" },
@@ -355,8 +355,8 @@ async function main() {
   await seedHolidays(lumax.id);
 
   console.log("Seed complete:");
-  console.log(`  - ${primary.name} (${primary.domain}) — ${primaryEmployeeIds.length} employees`);
-  console.log(`  - ${lumax.name} (${lumax.domain}) — ${lumaxEmployeeIds.length} employees`);
+  console.log(`  - ${primary.name} (${primary.domain}) â€” ${primaryEmployeeIds.length} employees`);
+  console.log(`  - ${lumax.name} (${lumax.domain}) â€” ${lumaxEmployeeIds.length} employees`);
 }
 
 main()

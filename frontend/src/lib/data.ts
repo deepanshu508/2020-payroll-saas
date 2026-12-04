@@ -1,4 +1,4 @@
-import type {
+﻿import type {
   Announcement,
   ApprovalItem,
   AttendanceRecord,
@@ -21,7 +21,7 @@ export const CURRENT_USER = {
 export const TENANTS = [
   {
     id: "2020technologies.in",
-    name: "2020 Technologies",
+    name: "2020Technologies",
     domain: "2020technologies.in",
     plan: "Enterprise",
     seats: 142,
@@ -600,9 +600,9 @@ export const APPROVALS: ApprovalItem[] = [
     type: "leave",
     employee: "Ananya Iyer",
     employeeCode: "2020-0018",
-    detail: "Earned Leave — Family function",
+    detail: "Earned Leave â€” Family function",
     requestedOn: "2024-11-18",
-    duration: "18 Nov – 22 Nov (4 days)",
+    duration: "18 Nov â€“ 22 Nov (4 days)",
     status: "Pending",
   },
   {
@@ -610,7 +610,7 @@ export const APPROVALS: ApprovalItem[] = [
     type: "overtime",
     employee: "Mohammed Rizwan",
     employeeCode: "2020-0042",
-    detail: "Overtime approval — Client demo prep",
+    detail: "Overtime approval â€” Client demo prep",
     requestedOn: "2024-11-19",
     duration: "2.5 hours",
     status: "Pending",
@@ -620,7 +620,7 @@ export const APPROVALS: ApprovalItem[] = [
     type: "regularization",
     employee: "Arjun Nair",
     employeeCode: "2020-0067",
-    detail: "Attendance regularization — Missed punch-in",
+    detail: "Attendance regularization â€” Missed punch-in",
     requestedOn: "2024-11-19",
     duration: "19 Nov, 09:42 AM",
     status: "Pending",
@@ -630,7 +630,7 @@ export const APPROVALS: ApprovalItem[] = [
     type: "leave",
     employee: "Tanvi Joshi",
     employeeCode: "2020-0120",
-    detail: "Sick Leave — Fever",
+    detail: "Sick Leave â€” Fever",
     requestedOn: "2024-11-20",
     duration: "20 Nov (1 day)",
     status: "Pending",
@@ -685,18 +685,18 @@ export const LEAVE_REQUESTS: LeaveRequest[] = [
 ];
 
 export const ATTENDANCE_TODAY: AttendanceRecord[] = [
-  { id: "att1", employeeId: "e1", date: "2024-11-21", clockIn: "09:12 AM", clockOut: "—", status: "Present", workHours: 4.1, overtimeHours: 0, shift: "General" },
-  { id: "att2", employeeId: "e2", date: "2024-11-21", clockIn: "09:48 AM", clockOut: "—", status: "Late", workHours: 3.5, overtimeHours: 0, shift: "General" },
-  { id: "att3", employeeId: "e3", date: "2024-11-21", clockIn: "08:58 AM", clockOut: "—", status: "Present", workHours: 4.3, overtimeHours: 0, shift: "General" },
-  { id: "att4", employeeId: "e4", date: "2024-11-21", clockIn: "09:05 AM", clockOut: "—", status: "Present", workHours: 4.2, overtimeHours: 0, shift: "General" },
-  { id: "att5", employeeId: "e5", date: "2024-11-21", clockIn: "09:55 AM", clockOut: "—", status: "Late", workHours: 3.4, overtimeHours: 0, shift: "General" },
-  { id: "att6", employeeId: "e6", date: "2024-11-21", clockIn: "09:00 AM", clockOut: "—", status: "Present", workHours: 4.2, overtimeHours: 0, shift: "Remote" },
-  { id: "att7", employeeId: "e7", date: "2024-11-21", clockIn: "08:50 AM", clockOut: "—", status: "Present", workHours: 4.4, overtimeHours: 0, shift: "General" },
-  { id: "att8", employeeId: "e8", date: "2024-11-21", clockIn: "—", clockOut: "—", status: "Absent", workHours: 0, overtimeHours: 0, shift: "General" },
-  { id: "att9", employeeId: "e9", date: "2024-11-21", clockIn: "09:10 AM", clockOut: "—", status: "Present", workHours: 4.1, overtimeHours: 0, shift: "General" },
-  { id: "att10", employeeId: "e10", date: "2024-11-21", clockIn: "—", clockOut: "—", status: "Leave", workHours: 0, overtimeHours: 0, shift: "General" },
-  { id: "att11", employeeId: "e11", date: "2024-11-21", clockIn: "09:20 AM", clockOut: "—", status: "Present", workHours: 4.0, overtimeHours: 0, shift: "Remote" },
-  { id: "att12", employeeId: "e12", date: "2024-11-21", clockIn: "—", clockOut: "—", status: "Leave", workHours: 0, overtimeHours: 0, shift: "General" },
+  { id: "att1", employeeId: "e1", date: "2024-11-21", clockIn: "09:12 AM", clockOut: "â€”", status: "Present", workHours: 4.1, overtimeHours: 0, shift: "General" },
+  { id: "att2", employeeId: "e2", date: "2024-11-21", clockIn: "09:48 AM", clockOut: "â€”", status: "Late", workHours: 3.5, overtimeHours: 0, shift: "General" },
+  { id: "att3", employeeId: "e3", date: "2024-11-21", clockIn: "08:58 AM", clockOut: "â€”", status: "Present", workHours: 4.3, overtimeHours: 0, shift: "General" },
+  { id: "att4", employeeId: "e4", date: "2024-11-21", clockIn: "09:05 AM", clockOut: "â€”", status: "Present", workHours: 4.2, overtimeHours: 0, shift: "General" },
+  { id: "att5", employeeId: "e5", date: "2024-11-21", clockIn: "09:55 AM", clockOut: "â€”", status: "Late", workHours: 3.4, overtimeHours: 0, shift: "General" },
+  { id: "att6", employeeId: "e6", date: "2024-11-21", clockIn: "09:00 AM", clockOut: "â€”", status: "Present", workHours: 4.2, overtimeHours: 0, shift: "Remote" },
+  { id: "att7", employeeId: "e7", date: "2024-11-21", clockIn: "08:50 AM", clockOut: "â€”", status: "Present", workHours: 4.4, overtimeHours: 0, shift: "General" },
+  { id: "att8", employeeId: "e8", date: "2024-11-21", clockIn: "â€”", clockOut: "â€”", status: "Absent", workHours: 0, overtimeHours: 0, shift: "General" },
+  { id: "att9", employeeId: "e9", date: "2024-11-21", clockIn: "09:10 AM", clockOut: "â€”", status: "Present", workHours: 4.1, overtimeHours: 0, shift: "General" },
+  { id: "att10", employeeId: "e10", date: "2024-11-21", clockIn: "â€”", clockOut: "â€”", status: "Leave", workHours: 0, overtimeHours: 0, shift: "General" },
+  { id: "att11", employeeId: "e11", date: "2024-11-21", clockIn: "09:20 AM", clockOut: "â€”", status: "Present", workHours: 4.0, overtimeHours: 0, shift: "Remote" },
+  { id: "att12", employeeId: "e12", date: "2024-11-21", clockIn: "â€”", clockOut: "â€”", status: "Leave", workHours: 0, overtimeHours: 0, shift: "General" },
 ];
 
 export const HOLIDAYS: Holiday[] = [
