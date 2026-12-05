@@ -9,6 +9,7 @@ import companyRouter from "./routes/company";
 import employeesRouter from "./routes/employees";
 import profileRouter from "./routes/profile";
 import payrollRouter from "./routes/payroll";
+import salaryStructuresRouter from "./routes/salary-structures";
 import settingsRouter from "./routes/settings";
 import attendanceRouter from "./routes/attendance";
 import leaveRouter from "./routes/leave";
@@ -36,6 +37,7 @@ export function createApp() {
   app.use("/api/profile", profileRouter);
   app.use("/api/employees", employeesRouter);
   app.use("/api/payroll", payrollRouter);
+  app.use("/api/salary-structures", salaryStructuresRouter);
   app.use("/api/settings", settingsRouter);
   app.use("/api/attendance", attendanceRouter);
   app.use("/api/leave", leaveRouter);

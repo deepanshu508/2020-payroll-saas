@@ -39,6 +39,7 @@ model Tenant {
   employees Employee[]
   payrolls  PayrollRun[]
   holidays  Holiday[]
+  salaryStructures SalaryStructure[]
 }
 
 model User {
@@ -147,6 +148,41 @@ model SalaryComponent {
   statutory       Boolean @default(false)
 
   @@index([tenantId])
+}
+
+// Reusable salary structures, each composed of ordered earning / deduction /
+// employer-contribution components. A tenant has exactly one active structure.
+model SalaryStructure {
+  id          String   @id @default(cuid())
+  tenantId    String
+  name        String
+  description String?
+  isActive    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant     Tenant                     @relation(fields: [tenantId], references: [id])
+  components SalaryStructureComponent[]
+
+  @@index([tenantId])
+}
+
+model SalaryStructureComponent {
+  id              String   @id @default(cuid())
+  structureId     String
+  name            String
+  type            String // Earning | Deduction | Employer Contribution
+  calculationType String // Fixed amount | % of Basic | % of Remaining | % of CTC | Slab-based
+  value           Float    @default(0)
+  taxable         Boolean  @default(true)
+  statutory       Boolean  @default(false)
+  order           Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  structure SalaryStructure @relation(fields: [structureId], references: [id], onDelete: Cascade)
+
+  @@index([structureId])
 }
 
 // ---------------------------- Time & Attendance ----------------------------

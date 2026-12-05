@@ -60,6 +60,8 @@ async function clearData() {
   await prisma.leaveRequest.deleteMany();
   await prisma.salary.deleteMany();
   await prisma.salaryComponent.deleteMany();
+  await prisma.salaryStructureComponent.deleteMany();
+  await prisma.salaryStructure.deleteMany();
   await prisma.holiday.deleteMany();
   await prisma.statutoryFiling.deleteMany();
   await prisma.expense.deleteMany();
@@ -93,6 +95,28 @@ async function seedTenant(
   for (const c of components) {
     await prisma.salaryComponent.create({ data: { tenantId: createdTenant.id, ...c } });
   }
+
+  // Default active salary structure with the 9 standard components.
+  const defaultComponents = [
+    { name: "Basic", type: "Earning", calculationType: "Fixed amount", value: 15000, taxable: true, statutory: true },
+    { name: "House Rent Allowance (HRA)", type: "Earning", calculationType: "% of Remaining", value: 40, taxable: true, statutory: false },
+    { name: "Special Allowance", type: "Earning", calculationType: "% of Remaining", value: 60, taxable: true, statutory: false },
+    { name: "Employer PF (12%)", type: "Employer Contribution", calculationType: "Fixed amount", value: 1800, taxable: false, statutory: true },
+    { name: "Employer ESIC (3.25%)", type: "Employer Contribution", calculationType: "Slab-based", value: 3.25, taxable: false, statutory: true },
+    { name: "Employee PF (12%)", type: "Deduction", calculationType: "% of Basic", value: 12, taxable: false, statutory: true },
+    { name: "Employee ESIC (0.75%)", type: "Deduction", calculationType: "Slab-based", value: 0.75, taxable: false, statutory: true },
+    { name: "Professional Tax", type: "Deduction", calculationType: "Slab-based", value: 200, taxable: false, statutory: true },
+    { name: "TDS", type: "Deduction", calculationType: "Slab-based", value: 0, taxable: false, statutory: true },
+  ];
+  await prisma.salaryStructure.create({
+    data: {
+      tenantId: createdTenant.id,
+      name: "Default Structure — 2020Technologies",
+      description: "Standard fixed-Basic Indian payroll structure",
+      isActive: true,
+      components: { create: defaultComponents.map((c, i) => ({ ...c, order: i })) },
+    },
+  });
 
   // Employees + salary
   const employeeIdByCode: Record<string, string> = {};

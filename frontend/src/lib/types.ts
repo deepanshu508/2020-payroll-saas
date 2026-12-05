@@ -159,6 +159,36 @@ export interface SalaryComponent {
   statutory: boolean;
 }
 
+export type StructureComponentType =
+  | "Earning"
+  | "Deduction"
+  | "Employer Contribution";
+
+export type StructureCalculationType =
+  | "Fixed amount"
+  | "% of Basic"
+  | "% of Remaining"
+  | "% of CTC"
+  | "Slab-based";
+
+export interface SalaryStructureComponent {
+  id: string;
+  name: string;
+  type: StructureComponentType;
+  calculationType: StructureCalculationType;
+  value: number;
+  taxable: boolean;
+  statutory: boolean;
+}
+
+export interface SalaryStructure {
+  id: string;
+  name: string;
+  description: string;
+  isActive: boolean;
+  components: SalaryStructureComponent[];
+}
+
 export interface PayslipEarnings {
   basic: number;
   hra: number;

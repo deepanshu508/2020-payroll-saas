@@ -10,7 +10,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "2020Technologies â€” HRMS & Payroll SaaS",
+  title: "2020Technologies — HRMS & Payroll SaaS",
   description:
     "Multi-tenant Indian HRMS & Payroll platform for 2020Technologies.",
 };

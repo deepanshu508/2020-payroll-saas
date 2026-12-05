@@ -2,7 +2,8 @@ import { Router } from "express";
 import { prisma } from "../lib/prisma";
 import { asyncHandler, HttpError } from "../middleware/error";
 import { writeAudit, clientIp } from "../lib/audit";
-import { computeSalary, parseCtc, slugify } from "../lib/salary";
+import { computeSalary, computeSalaryFromStructure, getActiveSalaryStructureComponents, parseCtc, slugify } from "../lib/salary";
+import type { StructureComponent } from "../lib/salary";
 import { z } from "zod";
 
 const router = Router();
@@ -27,6 +28,14 @@ function pick(row: Record<string, any>, keys: string[]): string {
     if (v) return v;
   }
   return "";
+}
+
+// Compute a salary breakdown using the tenant's active structure when present.
+function salaryFor(ctc: number, components: StructureComponent[] | null) {
+  if (components && components.length > 0) {
+    return computeSalaryFromStructure(ctc, components);
+  }
+  return computeSalary(ctc);
 }
 
 // Normalize a loose joining-date value (ISO, dd/mm/yyyy, Excel serial, etc.).
@@ -199,6 +208,8 @@ router.post(
       .object({ employees: z.array(z.any()).min(1) })
       .parse(req.body).employees;
 
+    const components = await getActiveSalaryStructureComponents(tenantId);
+
     const created = await prisma.$transaction(async (tx) => {
       const info = await codeInfo(tenantId);
       let seq = info.max;
@@ -212,7 +223,7 @@ router.post(
         const code = row.employeeCode || `${info.prefix}${String(seq).padStart(4, "0")}`;
         const email = row.email || buildEmail(row.fullName, seq, tenant?.domain);
         const { firstName, lastName } = splitName(row.fullName);
-        const salary = computeSalary(row.annualCtc);
+        const salary = salaryFor(row.annualCtc, components);
 
         const employee = await tx.employee.create({
           data: {
@@ -284,7 +295,8 @@ router.post(
     const code = row.employeeCode || `${prefix}${String(seq).padStart(4, "0")}`;
     const email = row.email || buildEmail(row.fullName, seq, tenant?.domain);
     const { firstName, lastName } = splitName(row.fullName);
-    const salary = computeSalary(row.annualCtc);
+    const components = await getActiveSalaryStructureComponents(tenantId);
+    const salary = salaryFor(row.annualCtc, components);
 
     const employee = await prisma.employee.create({
       data: {
@@ -350,10 +362,12 @@ router.post(
       select: { id: true, annualCtc: true },
     });
 
+    const components = await getActiveSalaryStructureComponents(tenantId);
+
     let updated = 0;
     await prisma.$transaction(async (tx) => {
       for (const e of employees) {
-        const s = computeSalary(e.annualCtc ?? 0);
+        const s = salaryFor(e.annualCtc ?? 0, components);
         await tx.salary.upsert({
           where: { employeeId: e.id },
           update: s,
@@ -497,7 +511,8 @@ router.patch(
       data.ctc !== undefined &&
       Math.round(data.ctc) !== Math.round(beforeCtc)
     ) {
-      const structure = computeSalary(data.ctc);
+      const components = await getActiveSalaryStructureComponents(tenantId);
+      const structure = salaryFor(data.ctc, components);
       salary = await prisma.salary.upsert({
         where: { employeeId: existing.id },
         update: structure,

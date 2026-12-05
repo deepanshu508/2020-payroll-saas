@@ -7,9 +7,13 @@ import { config } from "../config";
 import {
   RATES,
   computeSalary,
+  computeSalaryFromStructure,
+  computeEmployeeDeductions,
+  getActiveSalaryStructureComponents,
   daysInMonth,
   isSalaryStale,
 } from "../lib/salary";
+import type { StructureComponent } from "../lib/salary";
 import { z } from "zod";
 
 const router = Router();
@@ -56,12 +60,17 @@ async function computeLopDays(
 }
 
 // Build the full payslip payload for an employee (mirrors the frontend shape).
+// When the tenant's active structure components are supplied, earnings and
+// deductions are derived from them instead of the fixed-Basic fallback.
 function buildPayslip(
   employee: any,
   lopDays: number,
-  totalDays: number
+  totalDays: number,
+  components?: StructureComponent[] | null
 ) {
-  const s = employee.salary ?? computeSalary(employee.annualCtc ?? 0);
+  const s = components
+    ? computeSalaryFromStructure(employee.annualCtc ?? 0, components)
+    : employee.salary ?? computeSalary(employee.annualCtc ?? 0);
   const basic = s.basic ?? 0;
   const hra = s.hra ?? 0;
   const specialAllowance = s.specialAllowance ?? 0;
@@ -71,10 +80,18 @@ function buildPayslip(
   const grossEarnings =
     s.grossMonthly ?? basic + hra + specialAllowance;
 
-  const epf = Math.round(Math.min(basic, RATES.pfWageCeiling) * RATES.pfEmployee);
-  const esic = 0;
-  const pt = 0;
-  const tds = 0;
+  let epf = Math.round(Math.min(basic, RATES.pfWageCeiling) * RATES.pfEmployee);
+  let esic = 0;
+  let pt = 0;
+  let tds = 0;
+  if (components) {
+    const d = computeEmployeeDeductions(grossEarnings, basic, components);
+    epf = d.epf;
+    esic = d.esic;
+    pt = d.pt;
+    tds = d.tds;
+  }
+
   const paidDays = totalDays - lopDays;
   const lopDeduction = 0;
   const totalDeductions = epf + esic + pt + tds + lopDeduction;
@@ -197,13 +214,23 @@ function periodToMonth(period: string): string {
 
 // Re-derive salaries and compute payslips for every active employee in a month.
 async function computePayslipsForMonth(tenantId: string, month: string) {
+  const components = await getActiveSalaryStructureComponents(tenantId);
+
   const employees = await prisma.employee.findMany({
     where: { tenantId, status: "Active" },
     include: { salary: true },
   });
 
   for (const e of employees) {
-    if (isSalaryStale(e.salary, e.annualCtc ?? 0)) {
+    if (components && components.length > 0) {
+      const s = computeSalaryFromStructure(e.annualCtc ?? 0, components);
+      await prisma.salary.upsert({
+        where: { employeeId: e.id },
+        update: s,
+        create: { employeeId: e.id, tenantId, ...s },
+      });
+      e.salary = s as any;
+    } else if (isSalaryStale(e.salary, e.annualCtc ?? 0)) {
       const s = computeSalary(e.annualCtc ?? 0);
       await prisma.salary.upsert({
         where: { employeeId: e.id },
@@ -222,7 +249,7 @@ async function computePayslipsForMonth(tenantId: string, month: string) {
 
   for (const e of employees) {
     const lopDays = await computeLopDays(tenantId, e.id, month);
-    const ps = buildPayslip(e, lopDays, totalDays);
+    const ps = buildPayslip(e, lopDays, totalDays, components);
     payslips.push(ps);
     grossTotal += ps.grossEarnings;
     dedTotal += ps.totalDeductions;
@@ -523,6 +550,8 @@ router.post(
     });
     if (!run) throw new HttpError(404, "Payroll run not found");
 
+    const components = await getActiveSalaryStructureComponents(tenantId);
+
     const employees = await prisma.employee.findMany({
       where: { tenantId },
       include: { salary: true },
@@ -530,7 +559,15 @@ router.post(
     });
 
     for (const e of employees) {
-      if (isSalaryStale(e.salary, e.annualCtc ?? 0)) {
+      if (components && components.length > 0) {
+        const s = computeSalaryFromStructure(e.annualCtc ?? 0, components);
+        await prisma.salary.upsert({
+          where: { employeeId: e.id },
+          update: s,
+          create: { employeeId: e.id, tenantId, ...s },
+        });
+        e.salary = s as any;
+      } else if (isSalaryStale(e.salary, e.annualCtc ?? 0)) {
         const s = computeSalary(e.annualCtc ?? 0);
         await prisma.salary.upsert({
           where: { employeeId: e.id },
@@ -545,7 +582,7 @@ router.post(
     const payslips: any[] = [];
     for (const e of employees) {
       const lopDays = await computeLopDays(tenantId, e.id, run.month);
-      payslips.push(buildPayslip(e, lopDays, totalDays));
+      payslips.push(buildPayslip(e, lopDays, totalDays, components));
     }
 
     await prisma.$transaction(async (tx) => {
