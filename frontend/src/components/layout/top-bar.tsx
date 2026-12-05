@@ -113,9 +113,9 @@ export function TopBar({
       {/* Command search */}
       <button className="flex h-8 flex-1 max-w-sm items-center gap-2 rounded-md border border-slate-200 bg-[#F8FAFC] px-2.5 text-[13px] text-muted-foreground hover:border-slate-300">
         <Search className="h-3.5 w-3.5" strokeWidth={1.5} />
-        <span className="hidden sm:inline">Search employees, payroll, reportsâ€¦</span>
+        <span className="hidden sm:inline">Search employees, payroll, reports...</span>
         <kbd className="ml-auto hidden rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground sm:inline">
-          âŒ˜K
+          ⌘K
         </kbd>
       </button>
 

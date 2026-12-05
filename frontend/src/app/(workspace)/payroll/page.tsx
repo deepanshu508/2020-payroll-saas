@@ -32,6 +32,14 @@ import { apiFetch } from "@/lib/api";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { PayslipsDrawer } from "@/components/payroll/payslips-drawer";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
 
 const STEPS = [
   { id: 1, label: "Select Period" },
@@ -40,6 +48,56 @@ const STEPS = [
   { id: 4, label: "Review & Confirm" },
 ];
 
+const PERIOD_OPTIONS = [
+  { period: "August 2026", month: "2026-08" },
+  { period: "September 2026", month: "2026-09" },
+  { period: "October 2026", month: "2026-10" },
+  { period: "November 2026", month: "2026-11" },
+  { period: "December 2026", month: "2026-12" },
+];
+
+const MONTH_NAMES = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+function monthToPeriod(month: string): string {
+  const [y, m] = month.split("-").map(Number);
+  if (!y || !m) return "";
+  return `${MONTH_NAMES[m - 1]} ${y}`;
+}
+
+function periodRangeLabel(month: string): string {
+  const [y, m] = month.split("-").map(Number);
+  if (!y || !m) return "";
+  const first = new Date(y, m - 1, 1);
+  const last = new Date(y, m, 0);
+  const fmt = (d: Date) =>
+    d.toLocaleString("en-IN", { day: "numeric", month: "short" });
+  return `${fmt(first)} – ${fmt(last)}`;
+}
+
+function payoutDateLabel(month: string): string {
+  const [y, m] = month.split("-").map(Number);
+  if (!y || !m) return "";
+  const last = new Date(y, m, 0);
+  const day = last.getDate();
+  const mon = last.toLocaleString("en-IN", { month: "short" });
+  const yr = last.getFullYear();
+  const wd = last.toLocaleString("en-IN", { weekday: "long" });
+  return `${day} ${mon} ${yr} (${wd})`;
+}
+
 export default function PayrollPage() {
   const [step, setStep] = React.useState(1);
   const [processing, setProcessing] = React.useState(false);
@@ -47,14 +105,24 @@ export default function PayrollPage() {
   const [runs, setRuns] = React.useState<PayrollRun[]>(PAYROLL_RUNS);
   const [payslipsRun, setPayslipsRun] = React.useState<PayrollRun | null>(null);
   const [payslipsOpen, setPayslipsOpen] = React.useState(false);
-
-  const now = new Date();
-  const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-  const currentPeriod = now.toLocaleString("en-IN", { month: "long", year: "numeric" });
+  const [selectedPeriod, setSelectedPeriod] = React.useState("November 2026");
+  const [selectedMonth, setSelectedMonth] = React.useState("2026-11");
 
   const openPayslips = (run: PayrollRun) => {
     setPayslipsRun(run);
     setPayslipsOpen(true);
+  };
+
+  const selectPeriod = (period: string, month: string) => {
+    setSelectedPeriod(period);
+    setSelectedMonth(month);
+  };
+
+  const loadDraft = (run: PayrollRun) => {
+    setSelectedPeriod(run.period);
+    setSelectedMonth(run.month);
+    setStep(1);
+    setCompleted(false);
   };
 
   const loadRuns = React.useCallback(() => {
@@ -86,16 +154,11 @@ export default function PayrollPage() {
   const runPayroll = async () => {
     setProcessing(true);
     try {
-      // Upsert the run for the current month and persist payslips.
-      const res = await apiFetch<{ data: any; payslips: any[] }>("/api/payroll", {
+      const res = await apiFetch<{ data: any; payslips: any[] }>("/api/payroll/run", {
         method: "POST",
-        body: JSON.stringify({ period: currentPeriod, month: currentMonth }),
+        body: JSON.stringify({ period: selectedPeriod, month: selectedMonth }),
       });
       const run = res.data;
-      await apiFetch(`/api/payroll/${run.id}/status`, {
-        method: "PATCH",
-        body: JSON.stringify({ status: "Paid" }),
-      });
       toast("Payroll processed — payslips generated");
       loadRuns();
       setCompleted(true);
@@ -108,7 +171,9 @@ export default function PayrollPage() {
         grossPay: run.grossPay,
         deductions: run.deductions,
         netPay: run.netPay,
-        processedOn: new Date().toISOString().slice(0, 10),
+        processedOn: run.processedOn
+          ? String(run.processedOn).slice(0, 10)
+          : new Date().toISOString().slice(0, 10),
       });
       setPayslipsOpen(true);
     } catch (e: any) {
@@ -122,7 +187,7 @@ export default function PayrollPage() {
     <div>
       <PageHeader
         title="Run Payroll"
-        description={`Process the ${currentPeriod} payroll cycle`}
+        description={`Process the ${selectedPeriod} payroll cycle`}
         actions={
           <Link href="/salary-structures">
             <Button variant="outline">Salary Structures</Button>
@@ -151,7 +216,11 @@ export default function PayrollPage() {
             </TableHeader>
             <TableBody>
               {runs.map((run) => (
-                <TableRow key={run.id}>
+                <TableRow
+                  key={run.id}
+                  className={run.status === "Draft" ? "cursor-pointer hover:bg-slate-50" : undefined}
+                  onClick={run.status === "Draft" ? () => loadDraft(run) : undefined}
+                >
                   <TableCell className="font-medium">{run.period}</TableCell>
                   <TableCell>
                     <StatusPill status={run.status} />
@@ -238,7 +307,7 @@ export default function PayrollPage() {
               </span>
               <h3 className="mt-3 text-[15px] font-semibold">Payroll processed successfully</h3>
               <p className="mt-1 text-[12px] text-muted-foreground">
-                November 2026 payroll has been approved and queued for bank transfer.
+                {selectedPeriod} payroll has been approved and queued for bank transfer.
               </p>
               <div className="mt-4 flex gap-2">
                 <Button variant="outline" onClick={() => { setCompleted(false); setStep(1); }}>
@@ -246,7 +315,12 @@ export default function PayrollPage() {
                 </Button>
                 <Button
                   onClick={() =>
-                    openPayslips(payslipsRun ?? runs.find((r) => r.status === "Paid") ?? runs[0])
+                    openPayslips(
+                      payslipsRun ??
+                        runs.find((r) => r.month === selectedMonth && r.status === "Paid") ??
+                        runs.find((r) => r.status === "Paid") ??
+                        runs[0]
+                    )
                   }
                 >
                   <FileText className="h-4 w-4" strokeWidth={1.5} />
@@ -256,7 +330,14 @@ export default function PayrollPage() {
             </div>
           ) : (
             <>
-              {step === 1 && <StepPeriod />}
+              {step === 1 && (
+                <StepPeriod
+                  period={selectedPeriod}
+                  month={selectedMonth}
+                  employees={runs.find((r) => r.month === selectedMonth)?.employees}
+                  onSelect={selectPeriod}
+                />
+              )}
               {step === 2 && <StepValidate />}
               {step === 3 && <StepStatutory />}
               {step === 4 && <StepReview />}
@@ -305,18 +386,74 @@ export default function PayrollPage() {
   );
 }
 
-function StepPeriod() {
+function StepPeriod({
+  period,
+  month,
+  employees,
+  onSelect,
+}: {
+  period: string;
+  month: string;
+  employees?: number;
+  onSelect: (period: string, month: string) => void;
+}) {
+  const [custom, setCustom] = React.useState(
+    () => !PERIOD_OPTIONS.some((o) => o.month === month)
+  );
+
+  React.useEffect(() => {
+    setCustom(!PERIOD_OPTIONS.some((o) => o.month === month));
+  }, [month]);
+
+  const handleValueChange = (value: string) => {
+    if (value === "custom") {
+      setCustom(true);
+      return;
+    }
+    const option = PERIOD_OPTIONS.find((o) => o.period === value);
+    if (option) {
+      setCustom(false);
+      onSelect(option.period, option.month);
+    }
+  };
+
   return (
     <div className="space-y-3">
       <div className="rounded-md border border-slate-200 bg-[#F8FAFC] p-3">
         <div className="text-[12px] font-medium text-foreground">Pay period</div>
+        <div className="mt-2">
+          <Select value={custom ? "custom" : period} onValueChange={handleValueChange}>
+            <SelectTrigger className="h-9 w-full bg-white">
+              <SelectValue placeholder="Select month & year" />
+            </SelectTrigger>
+            <SelectContent>
+              {PERIOD_OPTIONS.map((o) => (
+                <SelectItem key={o.month} value={o.period}>
+                  {o.period}
+                </SelectItem>
+              ))}
+              <SelectItem value="custom">Custom month…</SelectItem>
+            </SelectContent>
+          </Select>
+          {custom && (
+            <Input
+              type="month"
+              value={month}
+              className="mt-2"
+              onChange={(e) => {
+                const value = e.target.value;
+                if (value) onSelect(monthToPeriod(value), value);
+              }}
+            />
+          )}
+        </div>
         <div className="mt-1 text-[13px] text-muted-foreground">
-          November 2024 · 1 Nov – 30 Nov · 142 active employees
+          {period} · {periodRangeLabel(month)} · {employees ?? 142} active employees
         </div>
       </div>
       <div className="rounded-md border border-slate-200 bg-[#F8FAFC] p-3">
         <div className="text-[12px] font-medium text-foreground">Pay-out date</div>
-        <div className="mt-1 text-[13px] text-muted-foreground">30 Nov 2024 (Saturday)</div>
+        <div className="mt-1 text-[13px] text-muted-foreground">{payoutDateLabel(month)}</div>
       </div>
       <div className="rounded-md border border-slate-200 bg-[#F8FAFC] p-3">
         <div className="text-[12px] font-medium text-foreground">Attendance lock</div>

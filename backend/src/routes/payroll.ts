@@ -168,8 +168,146 @@ async function resolveEmployee(tenantId: string, actor: any) {
 
 const runSchema = z.object({
   period: z.string().min(1),
-  month: z.string().min(1),
+  month: z.string().optional(),
 });
+
+const MONTH_NUMBERS: Record<string, string> = {
+  January: "01",
+  February: "02",
+  March: "03",
+  April: "04",
+  May: "05",
+  June: "06",
+  July: "07",
+  August: "08",
+  September: "09",
+  October: "10",
+  November: "11",
+  December: "12",
+};
+
+// Convert a human-readable period ("November 2026") into a "YYYY-MM" month key.
+function periodToMonth(period: string): string {
+  const match = period.trim().match(/^([A-Za-z]+)\s+(\d{4})$/);
+  if (!match) return "";
+  const month = MONTH_NUMBERS[match[1]];
+  if (!month) return "";
+  return `${match[2]}-${month}`;
+}
+
+// Re-derive salaries and compute payslips for every active employee in a month.
+async function computePayslipsForMonth(tenantId: string, month: string) {
+  const employees = await prisma.employee.findMany({
+    where: { tenantId, status: "Active" },
+    include: { salary: true },
+  });
+
+  for (const e of employees) {
+    if (isSalaryStale(e.salary, e.annualCtc ?? 0)) {
+      const s = computeSalary(e.annualCtc ?? 0);
+      await prisma.salary.upsert({
+        where: { employeeId: e.id },
+        update: s,
+        create: { employeeId: e.id, tenantId, ...s },
+      });
+      e.salary = s as any;
+    }
+  }
+
+  const totalDays = daysInMonth(month);
+  const payslips: any[] = [];
+  let grossTotal = 0;
+  let dedTotal = 0;
+  let netTotal = 0;
+
+  for (const e of employees) {
+    const lopDays = await computeLopDays(tenantId, e.id, month);
+    const ps = buildPayslip(e, lopDays, totalDays);
+    payslips.push(ps);
+    grossTotal += ps.grossEarnings;
+    dedTotal += ps.totalDeductions;
+    netTotal += ps.netPay;
+  }
+
+  return { employees, payslips, grossTotal, dedTotal, netTotal };
+}
+
+// Upsert the PayrollRun (matched by month) and its payslips in one transaction.
+async function persistPayrollRun(params: {
+  tenantId: string;
+  period: string;
+  month: string;
+  status: string;
+  employeesCount: number;
+  payslips: any[];
+  grossTotal: number;
+  dedTotal: number;
+  netTotal: number;
+  processedOn?: Date | null;
+}) {
+  const {
+    tenantId,
+    period,
+    month,
+    status,
+    employeesCount,
+    payslips,
+    grossTotal,
+    dedTotal,
+    netTotal,
+    processedOn,
+  } = params;
+
+  return prisma.$transaction(async (tx) => {
+    const existing = await tx.payrollRun.findFirst({
+      where: { tenantId, month },
+    });
+
+    const data = {
+      period,
+      status,
+      employees: employeesCount,
+      grossPay: grossTotal,
+      deductions: dedTotal,
+      netPay: netTotal,
+      ...(processedOn !== undefined ? { processedOn } : {}),
+    };
+
+    let savedRun;
+    if (existing) {
+      savedRun = await tx.payrollRun.update({
+        where: { id: existing.id },
+        data,
+      });
+    } else {
+      savedRun = await tx.payrollRun.create({
+        data: { tenantId, month, ...data },
+      });
+    }
+
+    for (const p of payslips) {
+      const { employeeId, ...fields } = p;
+      await tx.payslip.upsert({
+        where: {
+          tenantId_payrollRunId_employeeId: {
+            tenantId,
+            payrollRunId: savedRun.id,
+            employeeId,
+          },
+        },
+        update: fields,
+        create: {
+          tenantId,
+          payrollRunId: savedRun.id,
+          employeeId,
+          ...fields,
+        },
+      });
+    }
+
+    return { run: savedRun, isUpdate: Boolean(existing) };
+  });
+}
 
 // ---------------------------- Routes ----------------------------
 
@@ -263,101 +401,28 @@ router.get(
   })
 );
 
-// Create / simulate (or re-run) a payroll run and persist payslips.
+// Create / simulate a payroll run (kept for preview flows) and persist payslips.
 router.post(
   "/",
   asyncHandler(async (req, res) => {
     const tenantId = (req as any).tenantId as string;
     const actor = (req as any).actor;
-    const { period, month } = runSchema.parse(req.body);
+    const { period, month: monthIn } = runSchema.parse(req.body);
+    const month = monthIn || periodToMonth(period);
 
-    const employees = await prisma.employee.findMany({
-      where: { tenantId, status: "Active" },
-      include: { salary: true },
-    });
+    const { employees, payslips, grossTotal, dedTotal, netTotal } =
+      await computePayslipsForMonth(tenantId, month);
 
-    // Auto-create missing Salary records, and re-derive stale ones onto the
-    // fixed Rs. 15,000 Basic rule so nobody is skipped or left on old math.
-    for (const e of employees) {
-      if (isSalaryStale(e.salary, e.annualCtc ?? 0)) {
-        const s = computeSalary(e.annualCtc ?? 0);
-        await prisma.salary.upsert({
-          where: { employeeId: e.id },
-          update: s,
-          create: { employeeId: e.id, tenantId, ...s },
-        });
-        e.salary = s as any;
-      }
-    }
-
-    const totalDays = daysInMonth(month);
-    const payslips: any[] = [];
-    let grossTotal = 0;
-    let dedTotal = 0;
-    let netTotal = 0;
-
-    for (const e of employees) {
-      const lopDays = await computeLopDays(tenantId, e.id, month);
-      const ps = buildPayslip(e, lopDays, totalDays);
-      payslips.push(ps);
-      grossTotal += ps.grossEarnings;
-      dedTotal += ps.totalDeductions;
-      netTotal += ps.netPay;
-    }
-
-    const run = await prisma.$transaction(async (tx) => {
-      const existing = await tx.payrollRun.findFirst({
-        where: { tenantId, month },
-      });
-      let savedRun;
-      if (existing) {
-        savedRun = await tx.payrollRun.update({
-          where: { id: existing.id },
-          data: {
-            period,
-            status: "Processing",
-            employees: employees.length,
-            grossPay: grossTotal,
-            deductions: dedTotal,
-            netPay: netTotal,
-          },
-        });
-      } else {
-        savedRun = await tx.payrollRun.create({
-          data: {
-            tenantId,
-            period,
-            month,
-            status: "Processing",
-            employees: employees.length,
-            grossPay: grossTotal,
-            deductions: dedTotal,
-            netPay: netTotal,
-          },
-        });
-      }
-
-      for (const p of payslips) {
-        const { employeeId, ...fields } = p;
-        await tx.payslip.upsert({
-          where: {
-            tenantId_payrollRunId_employeeId: {
-              tenantId,
-              payrollRunId: savedRun.id,
-              employeeId,
-            },
-          },
-          update: fields,
-          create: {
-            tenantId,
-            payrollRunId: savedRun.id,
-            employeeId,
-            ...fields,
-          },
-        });
-      }
-
-      return { run: savedRun, isUpdate: Boolean(existing) };
+    const run = await persistPayrollRun({
+      tenantId,
+      period,
+      month,
+      status: "Processing",
+      employeesCount: employees.length,
+      payslips,
+      grossTotal,
+      dedTotal,
+      netTotal,
     });
 
     await writeAudit({
@@ -368,6 +433,50 @@ router.post(
       entityType: "PayrollRun",
       entityId: run.run.id,
       afterState: { month, status: "Processing", employees: employees.length },
+      ipAddress: clientIp(req),
+    });
+
+    res.status(201).json({
+      data: run.run,
+      payslips: payslips.map((p) => toPayslipShape(p, run.run.period, run.run.month)),
+    });
+  })
+);
+
+// Run payroll for a selected period: transition its Draft run to Paid and
+// generate payslips for every active employee for that exact period.
+router.post(
+  "/run",
+  asyncHandler(async (req, res) => {
+    const tenantId = (req as any).tenantId as string;
+    const actor = (req as any).actor;
+    const { period, month: monthIn } = runSchema.parse(req.body);
+    const month = monthIn || periodToMonth(period);
+
+    const { employees, payslips, grossTotal, dedTotal, netTotal } =
+      await computePayslipsForMonth(tenantId, month);
+
+    const run = await persistPayrollRun({
+      tenantId,
+      period,
+      month,
+      status: "Paid",
+      employeesCount: employees.length,
+      payslips,
+      grossTotal,
+      dedTotal,
+      netTotal,
+      processedOn: new Date(),
+    });
+
+    await writeAudit({
+      tenantId,
+      actorName: actor.name,
+      actorRole: actor.role,
+      action: "PAYROLL_DISBURSED",
+      entityType: "PayrollRun",
+      entityId: run.run.id,
+      afterState: { month, status: "Paid", employees: employees.length },
       ipAddress: clientIp(req),
     });
 
