@@ -49,9 +49,9 @@ export function TopBar({
   const activeTenant =
     TENANTS.find((t) => t.id === tenantId) ?? TENANTS[0];
 
-  const { profile } = useUser();
-  const userName = fullName(profile);
-  const userRole = ROLE_LABELS[profile.role] ?? CURRENT_USER.role;
+  const { profile, loading } = useUser();
+  const userName = loading ? "" : fullName(profile);
+  const userRole = loading ? "" : ROLE_LABELS[profile.role] ?? CURRENT_USER.role;
 
   const switchTenant = (id: string) => {
     setTenantId(id);
@@ -174,9 +174,11 @@ export function TopBar({
                 <AvatarFallback>{initials(userName)}</AvatarFallback>
               </Avatar>
               <span className="hidden text-left leading-tight md:block">
-                <span className="block text-[12px] font-medium">{userName}</span>
+                <span className="block text-[12px] font-medium">
+                  {loading ? "Loading…" : userName}
+                </span>
                 <span className="block text-[11px] text-muted-foreground">
-                  {userRole}
+                  {loading ? "" : userRole}
                 </span>
               </span>
             </button>

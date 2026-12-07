@@ -25,7 +25,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Progress } from "@/components/ui/progress";
-import { PAYROLL_RUNS } from "@/lib/data";
 import type { PayrollRun } from "@/lib/types";
 import { formatINR, formatDate } from "@/lib/format";
 import { apiFetch } from "@/lib/api";
@@ -102,7 +101,8 @@ export default function PayrollPage() {
   const [step, setStep] = React.useState(1);
   const [processing, setProcessing] = React.useState(false);
   const [completed, setCompleted] = React.useState(false);
-  const [runs, setRuns] = React.useState<PayrollRun[]>(PAYROLL_RUNS);
+  const [runs, setRuns] = React.useState<PayrollRun[]>([]);
+  const [isLoadingRuns, setIsLoadingRuns] = React.useState(true);
   const [payslipsRun, setPayslipsRun] = React.useState<PayrollRun | null>(null);
   const [payslipsOpen, setPayslipsOpen] = React.useState(false);
   const [selectedPeriod, setSelectedPeriod] = React.useState("November 2026");
@@ -125,12 +125,15 @@ export default function PayrollPage() {
     setCompleted(false);
   };
 
-  const loadRuns = React.useCallback(() => {
-    apiFetch<{ data: any[] }>("/api/payroll")
-      .then((res) => {
-        if (res.data?.length) {
-          setRuns(
-            res.data.map((r) => ({
+  const loadRuns = React.useCallback(async () => {
+    setIsLoadingRuns(true);
+    try {
+      const res = await apiFetch<{ data: any[] }>("/api/payroll");
+      // Always sync to the backend response (including an empty list) — never
+      // fall back to mock payroll runs while loading or when the backend is [].
+      setRuns(
+        Array.isArray(res.data)
+          ? res.data.map((r) => ({
               id: r.id,
               period: r.period,
               month: r.month,
@@ -141,10 +144,13 @@ export default function PayrollPage() {
               netPay: r.netPay,
               processedOn: r.processedOn ?? undefined,
             }))
-          );
-        }
-      })
-      .catch(() => {});
+          : []
+      );
+    } catch {
+      setRuns([]);
+    } finally {
+      setIsLoadingRuns(false);
+    }
   }, []);
 
   React.useEffect(() => {
@@ -215,7 +221,21 @@ export default function PayrollPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {runs.map((run) => (
+              {isLoadingRuns ? (
+                <TableRow>
+                  <TableCell colSpan={8} className="h-24 text-center text-muted-foreground">
+                    <Loader2 className="mx-auto mb-2 h-5 w-5 animate-spin" strokeWidth={1.5} />
+                    Loading payroll history…
+                  </TableCell>
+                </TableRow>
+              ) : runs.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={8} className="h-24 text-center text-muted-foreground">
+                    No payroll runs yet.
+                  </TableCell>
+                </TableRow>
+              ) : (
+                runs.map((run) => (
                 <TableRow
                   key={run.id}
                   className={run.status === "Draft" ? "cursor-pointer hover:bg-slate-50" : undefined}
@@ -251,7 +271,8 @@ export default function PayrollPage() {
                     )}
                   </TableCell>
                 </TableRow>
-              ))}
+              ))
+              )}
             </TableBody>
           </Table>
         </CardContent>

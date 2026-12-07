@@ -1,5 +1,6 @@
 export const API_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+  process.env.NEXT_PUBLIC_API_URL ??
+  "https://two020-payroll-saas-1.onrender.com";
 
 export interface SessionUser {
   id: string;
@@ -25,6 +26,27 @@ const TOKEN_KEY = "2020.auth.token";
 const SESSION_KEY = "2020.auth.session";
 const TENANT_KEY = "2020.tenant.domain";
 const COOKIE = "auth_token";
+
+// localStorage keys from earlier builds that cached hardcoded mock employees /
+// announcements. Cleared once so stale dummy data never flashes or persists.
+const LEGACY_DUMMY_CACHE_KEYS = [
+  "2020.employees",
+  "2020.employees.cache",
+  "2020.people",
+  "2020.people.cache",
+  "2020.announcements",
+];
+
+export function clearStaleDummyCaches() {
+  if (typeof window === "undefined") return;
+  try {
+    for (const key of LEGACY_DUMMY_CACHE_KEYS) {
+      window.localStorage.removeItem(key);
+    }
+  } catch {
+    // ignore privacy-mode / quota errors
+  }
+}
 
 function setCookie(name: string, value: string, days = 7) {
   if (typeof document === "undefined") return;

@@ -7,8 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { ANNOUNCEMENTS, BIRTHDAYS, HOLIDAYS } from "@/lib/data";
-import { formatDate } from "@/lib/format";
+import { BIRTHDAYS, HOLIDAYS } from "@/lib/data";
 import { apiFetch } from "@/lib/api";
 import { toast } from "@/lib/toast";
 
@@ -87,19 +86,9 @@ export function RightRail() {
           </Button>
         </CardHeader>
         <CardContent className="space-y-3">
-          {ANNOUNCEMENTS.map((a) => (
-            <div key={a.id} className="rounded-md border border-slate-200 bg-white p-2.5">
-              <div className="text-[12px] font-medium leading-snug text-foreground">
-                {a.title}
-              </div>
-              <div className="mt-1 text-[11px] leading-snug text-muted-foreground line-clamp-2">
-                {a.body}
-              </div>
-              <div className="mt-1.5 text-[10px] text-muted-foreground">
-                {a.author} · {formatDate(a.date)}
-              </div>
-            </div>
-          ))}
+          <div className="rounded-md border border-dashed border-slate-200 bg-white p-4 text-center text-[12px] text-muted-foreground">
+            No announcements yet.
+          </div>
         </CardContent>
       </Card>
 

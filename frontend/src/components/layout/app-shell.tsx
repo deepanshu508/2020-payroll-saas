@@ -4,7 +4,7 @@ import * as React from "react";
 import { Sidebar } from "@/components/layout/sidebar";
 import { TopBar, type RoleMode } from "@/components/layout/top-bar";
 import { RightRail } from "@/components/layout/right-rail";
-import { getSession, login } from "@/lib/api";
+import { getSession, login, clearStaleDummyCaches } from "@/lib/api";
 import { CompanyProvider } from "@/lib/company-context";
 import { UserProvider } from "@/lib/user-context";
 
@@ -15,6 +15,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // (e.g. "Start Free" → /dashboard). Fails silently so the app still renders
   // with mock/seed data when the backend is unavailable.
   React.useEffect(() => {
+    clearStaleDummyCaches();
     if (getSession()) return;
     login("Salaryslips@2020technologies.in", "demo1234").catch(() => {});
   }, []);

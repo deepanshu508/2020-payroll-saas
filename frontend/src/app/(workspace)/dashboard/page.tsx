@@ -10,12 +10,18 @@ import { KpiCards } from "@/components/dashboard/kpi-cards";
 import { AttendanceSnapshot } from "@/components/dashboard/attendance-snapshot";
 import { QuickAccess } from "@/components/dashboard/quick-access";
 import { PendingApprovals } from "@/components/dashboard/pending-approvals";
-import { CURRENT_USER, SETUP_STEPS } from "@/lib/data";
+import { SETUP_STEPS } from "@/lib/data";
+import { useUser } from "@/lib/user-context";
 import { todayLabel } from "@/lib/format";
 
 export default function DashboardPage() {
   const [setupOpen, setSetupOpen] = React.useState(true);
+  const { profile, loading } = useUser();
   const doneCount = SETUP_STEPS.filter((s) => s.done).length;
+  const greeting =
+    loading || !profile.firstName
+      ? "Good morning"
+      : `Good morning, ${profile.firstName}`;
 
   return (
     <div className="space-y-4">
@@ -23,7 +29,7 @@ export default function DashboardPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-[18px] font-semibold tracking-tight text-foreground">
-            Good morning, {CURRENT_USER.firstName}
+            {greeting}
           </h1>
           <p className="mt-0.5 text-[12px] text-muted-foreground">{todayLabel()}</p>
         </div>

@@ -11,19 +11,22 @@
   esicCode: string;
 }
 
-const STORAGE_KEY = "2020.company.profile";
+const STORAGE_KEY = "2020.company.profile.v2";
+const LEGACY_STORAGE_KEY = "2020.company.profile";
 
+// Empty defaults: company details must only ever come from the live backend,
+// so no hardcoded demo company data flashes or persists on refresh.
 export const DEFAULT_COMPANY: CompanyProfile = {
-  companyName: "2020Technologies Pvt. Ltd.",
-  address: "Unit 402, Tower B, Cyber Park, Sector 39",
-  city: "Gurugram",
-  state: "Haryana",
-  pincode: "122001",
-  gstin: "06AABC2020T1Z1",
-  pan: "AABC2020T",
-  cin: "U72900HR2018PTC074521",
-  pfCode: "HR/DL/2020",
-  esicCode: "31-00-2020",
+  companyName: "",
+  address: "",
+  city: "",
+  state: "",
+  pincode: "",
+  gstin: "",
+  pan: "",
+  cin: "",
+  pfCode: "",
+  esicCode: "",
 };
 
 // Synchronous access to the saved company profile. Kept in localStorage so
@@ -31,6 +34,9 @@ export const DEFAULT_COMPANY: CompanyProfile = {
 export function getCompanyProfile(): CompanyProfile {
   if (typeof window === "undefined") return DEFAULT_COMPANY;
   try {
+    // Drop any profile cached by older builds (which baked in hardcoded demo
+    // company details) so dummy data never resurfaces.
+    window.localStorage.removeItem(LEGACY_STORAGE_KEY);
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_COMPANY;
     return { ...DEFAULT_COMPANY, ...JSON.parse(raw) };

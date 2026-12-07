@@ -12,7 +12,7 @@ import {
   getSortedRowModel,
   useReactTable,
 } from "@tanstack/react-table";
-import { Search, Plus, Upload, ChevronDown, ChevronUp, ChevronsUpDown, Pencil, Trash2 } from "lucide-react";
+import { Search, Plus, Upload, ChevronDown, ChevronUp, ChevronsUpDown, Pencil, Trash2, Loader2 } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -45,7 +45,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { EMPLOYEES } from "@/lib/data";
 import type { Employee } from "@/lib/types";
 import { formatINR, initials } from "@/lib/format";
 import { apiFetch } from "@/lib/api";
@@ -104,7 +103,8 @@ function mapApiEmployee(e: any): Employee {
 
 export default function PeoplePage() {
   const router = useRouter();
-  const [data, setData] = React.useState<Employee[]>(EMPLOYEES);
+  const [data, setData] = React.useState<Employee[]>([]);
+  const [isLoading, setIsLoading] = React.useState(true);
   const [sorting, setSorting] = React.useState<SortingState>([]);
   const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>([]);
   const [rowSelection, setRowSelection] = React.useState({});
@@ -116,17 +116,22 @@ export default function PeoplePage() {
   const [deleteOpen, setDeleteOpen] = React.useState(false);
   const [deleting, setDeleting] = React.useState(false);
 
-  const loadEmployees = React.useCallback(() => {
-    apiFetch<{ data: any[] }>("/api/employees")
-      .then((res) => {
-        // Always sync to the backend response, including an empty list (so a
-        // full bulk-delete correctly shows "0 employees").
-        setData(Array.isArray(res.data) ? res.data.map(mapApiEmployee) : EMPLOYEES);
-      })
-      .catch(() => {});
+  const loadEmployees = React.useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const res = await apiFetch<{ data: any[] }>("/api/employees");
+      // Always sync to the backend response, including an empty list (so a
+      // full bulk-delete correctly shows "0 employees"). Never fall back to
+      // mock employees when the backend is loading or returns [].
+      setData(Array.isArray(res.data) ? res.data.map(mapApiEmployee) : []);
+    } catch {
+      setData([]);
+    } finally {
+      setIsLoading(false);
+    }
   }, []);
 
-  // Live fetch from the backend, with graceful fallback to seed data.
+  // Live fetch from the backend with a clean loading state (no seed data).
   React.useEffect(() => {
     loadEmployees();
   }, [loadEmployees]);
@@ -416,7 +421,14 @@ export default function PeoplePage() {
             ))}
           </TableHeader>
           <TableBody>
-            {table.getRowModel().rows.length ? (
+            {isLoading ? (
+              <TableRow>
+                <TableCell colSpan={columns.length} className="h-24 text-center text-muted-foreground">
+                  <Loader2 className="mx-auto mb-2 h-5 w-5 animate-spin" strokeWidth={1.5} />
+                  Loading employees…
+                </TableCell>
+              </TableRow>
+            ) : table.getRowModel().rows.length ? (
               table.getRowModel().rows.map((row) => (
                 <TableRow
                   key={row.id}
@@ -440,7 +452,7 @@ export default function PeoplePage() {
             ) : (
               <TableRow>
                 <TableCell colSpan={columns.length} className="h-24 text-center text-muted-foreground">
-                  No employees match your filters.
+                  No employees found.
                 </TableCell>
               </TableRow>
             )}
