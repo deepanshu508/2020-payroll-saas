@@ -15,35 +15,37 @@ import {
 } from "../lib/salary";
 import type { StructureComponent } from "../lib/salary";
 import { z } from "zod";
+import { istMonth } from "../lib/ist";
 
 const router = Router();
 
 // ---------------------------- Helpers ----------------------------
 
 // Loss-of-pay days for an employee in a month, derived from attendance.
-// When there are no attendance records at all we default to full pay (LOP 0).
+// When there are no attendance records at all we default to full pay (LOP 0)
+// so payroll never breaks before attendance has been logged for the month.
 async function computeLopDays(
   tenantId: string,
   employeeId: string,
   month: string
 ): Promise<number> {
-  const [y, m] = month.split("-").map(Number);
-  if (!y || !m) return 0;
-  const start = new Date(y, m - 1, 1);
-  const end = new Date(y, m, 0, 23, 59, 59, 999);
+  if (!/^\d{4}-\d{2}$/.test(month)) return 0;
 
-  const records = await prisma.attendance.findMany({
-    where: { tenantId, employeeId, date: { gte: start, lte: end } },
+  const records = await prisma.attendanceRecord.findMany({
+    where: { tenantId, employeeId, date: { startsWith: month } },
     select: { status: true },
   });
   if (records.length === 0) return 0;
 
   let lop = 0;
   for (const r of records) {
-    if (r.status === "Loss of Pay" || r.status === "Absent") lop += 1;
+    if (r.status === "Absent") lop += 1;
     else if (r.status === "Half Day") lop += 0.5;
   }
 
+  const [y, m] = month.split("-").map(Number);
+  const start = new Date(y, m - 1, 1);
+  const end = new Date(y, m, 0, 23, 59, 59, 999);
   const leaves = await prisma.leaveRequest.findMany({
     where: {
       tenantId,
@@ -186,6 +188,7 @@ async function resolveEmployee(tenantId: string, actor: any) {
 const runSchema = z.object({
   period: z.string().min(1),
   month: z.string().optional(),
+  lopOverrides: z.record(z.string(), z.number()).optional(),
 });
 
 const MONTH_NUMBERS: Record<string, string> = {
@@ -213,7 +216,13 @@ function periodToMonth(period: string): string {
 }
 
 // Re-derive salaries and compute payslips for every active employee in a month.
-async function computePayslipsForMonth(tenantId: string, month: string) {
+// `lopOverrides` lets HR review and override the auto-derived LOP days per
+// employee (absentDays + 0.5 * halfDays) before finalizing payslips.
+async function computePayslipsForMonth(
+  tenantId: string,
+  month: string,
+  lopOverrides: Record<string, number> = {}
+) {
   const components = await getActiveSalaryStructureComponents(tenantId);
 
   const employees = await prisma.employee.findMany({
@@ -248,7 +257,9 @@ async function computePayslipsForMonth(tenantId: string, month: string) {
   let netTotal = 0;
 
   for (const e of employees) {
-    const lopDays = await computeLopDays(tenantId, e.id, month);
+    const autoLopDays = await computeLopDays(tenantId, e.id, month);
+    const lopDays =
+      lopOverrides[e.id] !== undefined ? Number(lopOverrides[e.id]) : autoLopDays;
     const ps = buildPayslip(e, lopDays, totalDays, components);
     payslips.push(ps);
     grossTotal += ps.grossEarnings;
@@ -365,6 +376,7 @@ router.get(
 
     let grossTotal = 0;
     let pfEmployeeTotal = 0;
+    const lopBreakdown: any[] = [];
 
     for (const emp of employees) {
       const s = emp.salary ?? computeSalary(emp.annualCtc ?? 0);
@@ -373,6 +385,14 @@ router.get(
 
       const pfWages = Math.min(s.basic, RATES.pfWageCeiling);
       pfEmployeeTotal += pfWages * RATES.pfEmployee;
+
+      const lopDays = await computeLopDays(tenantId, emp.id, month);
+      lopBreakdown.push({
+        employeeId: emp.id,
+        employeeCode: emp.employeeCode,
+        name: `${emp.firstName} ${emp.lastName}`.trim(),
+        lopDays,
+      });
     }
 
     const deductions = pfEmployeeTotal;
@@ -384,6 +404,7 @@ router.get(
         grossPay: grossTotal,
         deductions: Math.round(deductions),
         netPay: Math.round(grossTotal - deductions),
+        lopBreakdown,
         breakdown: {
           pfEmployee: Math.round(pfEmployeeTotal),
           pfEmployer: Math.round(pfEmployeeTotal),
@@ -393,6 +414,37 @@ router.get(
         },
       },
     });
+  })
+);
+
+// Review (and optionally preview override) LOP days for a month before payroll.
+router.get(
+  "/lop",
+  asyncHandler(async (req, res) => {
+    const tenantId = (req as any).tenantId as string;
+    const month = String(req.query.month ?? istMonth());
+    if (!/^\d{4}-\d{2}$/.test(month)) {
+      throw new HttpError(400, "Invalid month");
+    }
+
+    const employees = await prisma.employee.findMany({
+      where: { tenantId, status: "Active" },
+      orderBy: { employeeCode: "asc" },
+    });
+
+    const rows = [];
+    for (const e of employees) {
+      const lopDays = await computeLopDays(tenantId, e.id, month);
+      rows.push({
+        employeeId: e.id,
+        employeeCode: e.employeeCode,
+        name: `${e.firstName} ${e.lastName}`.trim(),
+        department: e.department,
+        lopDays,
+      });
+    }
+
+    res.json({ data: rows, month, count: rows.length });
   })
 );
 
@@ -434,11 +486,11 @@ router.post(
   asyncHandler(async (req, res) => {
     const tenantId = (req as any).tenantId as string;
     const actor = (req as any).actor;
-    const { period, month: monthIn } = runSchema.parse(req.body);
+    const { period, month: monthIn, lopOverrides } = runSchema.parse(req.body);
     const month = monthIn || periodToMonth(period);
 
     const { employees, payslips, grossTotal, dedTotal, netTotal } =
-      await computePayslipsForMonth(tenantId, month);
+      await computePayslipsForMonth(tenantId, month, lopOverrides ?? {});
 
     const run = await persistPayrollRun({
       tenantId,
@@ -477,11 +529,11 @@ router.post(
   asyncHandler(async (req, res) => {
     const tenantId = (req as any).tenantId as string;
     const actor = (req as any).actor;
-    const { period, month: monthIn } = runSchema.parse(req.body);
+    const { period, month: monthIn, lopOverrides } = runSchema.parse(req.body);
     const month = monthIn || periodToMonth(period);
 
     const { employees, payslips, grossTotal, dedTotal, netTotal } =
-      await computePayslipsForMonth(tenantId, month);
+      await computePayslipsForMonth(tenantId, month, lopOverrides ?? {});
 
     const run = await persistPayrollRun({
       tenantId,

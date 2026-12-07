@@ -419,7 +419,7 @@ router.post(
       // Delete every dependent relation before removing the Employee rows so
       // the transaction never trips a foreign-key constraint, even at scale.
       await tx.payslip.deleteMany({ where: { employeeId: { in: deletedIds } } });
-      await tx.attendance.deleteMany({ where: { employeeId: { in: deletedIds } } });
+      await tx.attendanceRecord.deleteMany({ where: { employeeId: { in: deletedIds } } });
       await tx.leaveRequest.deleteMany({ where: { employeeId: { in: deletedIds } } });
       await tx.salary.deleteMany({ where: { employeeId: { in: deletedIds } } });
       await tx.expense.deleteMany({ where: { employeeId: { in: deletedIds } } });
@@ -584,7 +584,7 @@ router.delete(
     // Delete related records first so offboarding never trips FK constraints.
     await prisma.$transaction(async (tx) => {
       await tx.payslip.deleteMany({ where: { employeeId: existing.id } });
-      await tx.attendance.deleteMany({ where: { employeeId: existing.id } });
+      await tx.attendanceRecord.deleteMany({ where: { employeeId: existing.id } });
       await tx.leaveRequest.deleteMany({ where: { employeeId: existing.id } });
       await tx.salary.deleteMany({ where: { employeeId: existing.id } });
       await tx.employee.delete({ where: { id: existing.id } });

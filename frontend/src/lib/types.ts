@@ -238,3 +238,36 @@ export interface PayslipBatch {
   employees: Payslip[];
   count: number;
 }
+
+export interface DashboardSummary {
+  date: string;
+  month: string;
+  activeHeadcount: number;
+  latestMonthlyNetPayroll: number;
+  latestPayrollPeriod: string | null;
+  latestPayrollMonth: string | null;
+  attendance: {
+    present: number;
+    late: number;
+    onLeave: number;
+    absent: number;
+    wfh: number;
+    total: number;
+  };
+  pendingApprovals: number;
+  statutory: { due: number; total: number };
+  upcomingBirthdays: {
+    id: string;
+    name: string;
+    department: string;
+    date: string;
+    inDays: number;
+  }[];
+  upcomingHolidays: {
+    id: string;
+    name: string;
+    date: string;
+    type: string;
+  }[];
+  dayOfMonth: number;
+}

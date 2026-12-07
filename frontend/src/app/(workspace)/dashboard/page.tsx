@@ -13,15 +13,34 @@ import { PendingApprovals } from "@/components/dashboard/pending-approvals";
 import { SETUP_STEPS } from "@/lib/data";
 import { useUser } from "@/lib/user-context";
 import { todayLabel } from "@/lib/format";
+import { apiFetch } from "@/lib/api";
+import type { DashboardSummary } from "@/lib/types";
 
 export default function DashboardPage() {
   const [setupOpen, setSetupOpen] = React.useState(true);
   const { profile, loading } = useUser();
+  const [summary, setSummary] = React.useState<DashboardSummary | null>(null);
   const doneCount = SETUP_STEPS.filter((s) => s.done).length;
   const greeting =
     loading || !profile.firstName
       ? "Good morning"
       : `Good morning, ${profile.firstName}`;
+
+  React.useEffect(() => {
+    let mounted = true;
+    apiFetch<{ data: DashboardSummary }>("/api/dashboard/summary")
+      .then((res) => {
+        if (mounted) setSummary(res.data ?? null);
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const payrollPeriod = summary?.latestPayrollPeriod
+    ? `Run ${summary.latestPayrollPeriod} Payroll`
+    : "Run Payroll";
 
   return (
     <div className="space-y-4">
@@ -36,7 +55,7 @@ export default function DashboardPage() {
         <Button size="lg" asChild>
           <Link href="/payroll">
             <PlayCircle className="h-4 w-4" strokeWidth={1.5} />
-            Run November Payroll
+            {payrollPeriod}
           </Link>
         </Button>
       </div>
@@ -88,7 +107,7 @@ export default function DashboardPage() {
         )}
       </Card>
 
-      <KpiCards />
+      <KpiCards data={summary} />
 
       {/* Attendance snapshot */}
       <Card>
@@ -102,7 +121,7 @@ export default function DashboardPage() {
           </Link>
         </CardHeader>
         <CardContent>
-          <AttendanceSnapshot />
+          <AttendanceSnapshot data={summary} />
         </CardContent>
       </Card>
 

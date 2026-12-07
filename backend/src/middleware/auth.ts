@@ -6,6 +6,7 @@ export interface Actor {
   name: string;
   role: string;
   id: string | null;
+  email: string | null;
 }
 
 // Soft authentication: decodes the JWT when present and attaches the actor to
@@ -17,6 +18,7 @@ export function authContext(req: Request, _res: Response, next: NextFunction) {
     name: "Rajeev Sharma",
     role: "HR_ADMIN",
     id: null,
+    email: "Salaryslips@2020technologies.in",
   };
 
   if (header && header.startsWith("Bearer ")) {
@@ -26,6 +28,7 @@ export function authContext(req: Request, _res: Response, next: NextFunction) {
         name: payload.name ?? "Rajeev Sharma",
         role: payload.role ?? "HR_ADMIN",
         id: payload.sub ?? null,
+        email: payload.email ?? null,
       };
     } catch {
       // invalid / expired token — fall back to demo actor

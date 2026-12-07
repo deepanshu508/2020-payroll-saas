@@ -66,7 +66,7 @@ const LUMAX_EMPLOYEES: EmployeeSeed[] = [
 
 async function clearData() {
   await prisma.auditLog.deleteMany();
-  await prisma.attendance.deleteMany();
+  await prisma.attendanceRecord.deleteMany();
   await prisma.leaveRequest.deleteMany();
   await prisma.salary.deleteMany();
   await prisma.salaryComponent.deleteMany();
@@ -198,41 +198,40 @@ async function seedTenant(
 }
 
 async function seedAttendance(tenantId: string, employeeIds: string[]) {
-  const statuses = ["Present", "Present", "Present", "Present", "Present", "Present", "Present", "Late", "Leave", "Absent"];
+  const statuses = ["Present", "Present", "Present", "Present", "Present", "Present", "Present", "Late", "On Leave", "Absent"];
   const today = new Date("2026-11-21T00:00:00");
 
   for (let d = 30; d >= 1; d--) {
     const date = new Date(today);
     date.setDate(today.getDate() - d);
-    date.setHours(0, 0, 0, 0);
+
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, "0");
+    const dd = String(date.getDate()).padStart(2, "0");
+    const dateKey = `${y}-${m}-${dd}`;
 
     for (let i = 0; i < employeeIds.length; i++) {
       const roll = (i * 7 + d * 13) % 100;
       let status = statuses[roll % statuses.length];
       const isWeekend = date.getDay() === 0 || date.getDay() === 6;
-      if (isWeekend) status = "Leave";
+      if (isWeekend) status = "Week Off";
 
-      const overtime = roll % 10 === 0 ? 2 : 0;
-      const clockIn =
-        status === "Present" || status === "Late"
-          ? status === "Late"
-            ? "09:4X AM"
-            : "09:1X AM"
-          : null;
-      const clockOut =
-        status === "Present" || status === "Late" ? "06:3X PM" : null;
+      const overtime = roll % 10 === 0 ? 120 : 0;
+      const worked = status === "Present" || status === "Late";
+      const workMinutes = worked ? 480 : 0;
 
-      await prisma.attendance.create({
+      await prisma.attendanceRecord.create({
         data: {
           tenantId,
           employeeId: employeeIds[i],
-          date,
-          clockIn,
-          clockOut,
+          date: dateKey,
+          clockIn: worked ? new Date(date.getTime() + (9 * 60 + 15) * 60000) : null,
+          clockOut: worked ? new Date(date.getTime() + (18 * 60 + 30) * 60000) : null,
           status,
-          workHours: status === "Present" || status === "Late" ? 8 : 0,
-          overtimeHours: overtime,
-          shift: "General",
+          workMinutes,
+          overtimeMinutes: worked ? overtime : 0,
+          shiftName: "General",
+          source: "bulk_import",
         },
       });
     }
@@ -294,10 +293,10 @@ async function seedPayroll(tenantId: string, employeeCount: number) {
 
 async function seedStatutory(tenantId: string) {
   const filings = [
-    { name: "PF (EPF) â€” ECR Challan", period: "Nov 2026", due: "2026-12-15", amount: 214250, status: "Due" },
+    { name: "PF (EPF) — ECR Challan", period: "Nov 2026", due: "2026-12-15", amount: 214250, status: "Due" },
     { name: "ESIC Contribution", period: "Nov 2026", due: "2026-12-15", amount: 142500, status: "Due" },
     { name: "Professional Tax (Multi-state)", period: "Nov 2026", due: "2026-11-30", amount: 28400, status: "Due" },
-    { name: "TDS Return â€” Form 24Q", period: "Q3 2026", due: "2027-01-15", amount: 705600, status: "Due" },
+    { name: "TDS Return — Form 24Q", period: "Q3 2026", due: "2027-01-15", amount: 705600, status: "Due" },
   ];
   for (const f of filings) {
     const { due, ...rest } = f;
@@ -346,7 +345,7 @@ async function seedAuditHistory(tenantId: string) {
 }
 
 async function main() {
-  console.log("Clearing existing dataâ€¦");
+  console.log("Clearing existing data…");
   await clearData();
 
   console.log("Seeding primary tenant: 2020Technologies");
@@ -389,8 +388,8 @@ async function main() {
   await seedHolidays(lumax.id);
 
   console.log("Seed complete:");
-  console.log(`  - ${primary.name} (${primary.domain}) â€” ${primaryEmployeeIds.length} employees`);
-  console.log(`  - ${lumax.name} (${lumax.domain}) â€” ${lumaxEmployeeIds.length} employees`);
+  console.log(`  - ${primary.name} (${primary.domain}) — ${primaryEmployeeIds.length} employees`);
+  console.log(`  - ${lumax.name} (${lumax.domain}) — ${lumaxEmployeeIds.length} employees`);
 }
 
 main()

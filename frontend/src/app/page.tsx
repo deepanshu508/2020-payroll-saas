@@ -187,7 +187,7 @@ function Hero({ onBookDemo }: { onBookDemo: () => void }) {
           className="mt-7 flex flex-wrap items-center justify-center gap-3"
         >
           <Link href="/dashboard" className={btnPrimary}>
-            Start Free â€” Launch Dashboard
+            Start Free — Launch Dashboard
             <ArrowRight
               className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1"
               strokeWidth={1.5}
@@ -250,7 +250,7 @@ function PayrollDashboardPreview() {
         </span>
         <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-[#F0FDF4] px-2.5 py-0.5 text-[11px] font-semibold text-[#15803D]">
           <Check className="h-3 w-3" strokeWidth={2} />
-          Ran in 4 mins â€” 0 flags
+          Ran in 4 mins — 0 flags
         </span>
       </div>
 
@@ -338,7 +338,7 @@ function PayrollTab() {
             November Payroll
           </span>
           <span className="text-[11px] tabular-nums text-[#15803D]">
-            Processingâ€¦
+            Processing…
           </span>
         </div>
         <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
@@ -411,7 +411,7 @@ function EcrTab() {
         </div>
       ))}
       <div className="rounded-lg border border-emerald-200 bg-[#F0FDF4] px-3 py-2.5 text-center text-[12px] font-medium text-[#15803D]">
-        ECR challans ready â€” auto-generated &amp; reconciled
+        ECR challans ready — auto-generated &amp; reconciled
       </div>
     </div>
   );
@@ -497,7 +497,7 @@ function PreviewKpi({
 }
 
 /* ================================================================== */
-/* Marquee â€” trusted by                                                */
+/* Marquee — trusted by                                                */
 /* ================================================================== */
 const CLIENTS = [
   { name: "Cars24", mark: "ring", className: "font-semibold tracking-tight" },
@@ -651,7 +651,7 @@ const WALKTHROUGH: StickyScrollItem[] = [
   {
     title: "100% Indian Statutory Compliance",
     description:
-      "Auto-generated EPF ECR, ESIC contributions, state-wise Professional Tax and TDS 24Q returns â€” filed on time, every time, with zero manual reconciliation.",
+      "Auto-generated EPF ECR, ESIC contributions, state-wise Professional Tax and TDS 24Q returns — filed on time, every time, with zero manual reconciliation.",
     content: (
       <MockFrame>
         <div className="mb-3 flex items-center justify-between">
@@ -741,7 +741,7 @@ const WALKTHROUGH: StickyScrollItem[] = [
   {
     title: "Smart Shift, Overtime & GPS Attendance",
     description:
-      "Real-time web clock-in, geofenced GPS attendance, overtime rules and one-click regularization approvals â€” synced directly into payroll.",
+      "Real-time web clock-in, geofenced GPS attendance, overtime rules and one-click regularization approvals — synced directly into payroll.",
     content: (
       <MockFrame>
         <div className="mb-3 flex items-center justify-between">
@@ -753,7 +753,7 @@ const WALKTHROUGH: StickyScrollItem[] = [
           </span>
         </div>
         <div className="mb-3 flex items-center justify-between rounded-md bg-[#0F172A] px-3 py-2.5 text-white">
-          <span className="text-[12px] text-white/80">Shift 09:30 â€“ 18:30 IST</span>
+          <span className="text-[12px] text-white/80">Shift 09:30 – 18:30 IST</span>
           <span className="font-mono text-[16px] font-semibold tabular-nums">
             14:42:08
           </span>
@@ -832,7 +832,7 @@ function BentoShowcase() {
             Four pillars, one platform
           </h2>
           <p className="mt-3 text-[14px] text-[#475569]">
-            Everything your HR and finance teams need â€” unified and automated.
+            Everything your HR and finance teams need — unified and automated.
           </p>
         </div>
 
@@ -1412,9 +1412,9 @@ function DemoDialog({
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="1-25">1 â€“ 25</SelectItem>
-                      <SelectItem value="25-100">25 â€“ 100</SelectItem>
-                      <SelectItem value="100-500">100 â€“ 500</SelectItem>
+                      <SelectItem value="1-25">1 – 25</SelectItem>
+                      <SelectItem value="25-100">25 – 100</SelectItem>
+                      <SelectItem value="100-500">100 – 500</SelectItem>
                       <SelectItem value="500+">500+</SelectItem>
                     </SelectContent>
                   </Select>

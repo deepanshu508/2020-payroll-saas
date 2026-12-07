@@ -12,6 +12,7 @@ import payrollRouter from "./routes/payroll";
 import salaryStructuresRouter from "./routes/salary-structures";
 import settingsRouter from "./routes/settings";
 import attendanceRouter from "./routes/attendance";
+import dashboardRouter from "./routes/dashboard";
 import leaveRouter from "./routes/leave";
 import statutoryRouter from "./routes/statutory";
 import expensesRouter from "./routes/expenses";
@@ -40,6 +41,7 @@ export function createApp() {
   app.use("/api/salary-structures", salaryStructuresRouter);
   app.use("/api/settings", settingsRouter);
   app.use("/api/attendance", attendanceRouter);
+  app.use("/api/dashboard", dashboardRouter);
   app.use("/api/leave", leaveRouter);
   app.use("/api/statutory", statutoryRouter);
   app.use("/api/expenses", expensesRouter);
