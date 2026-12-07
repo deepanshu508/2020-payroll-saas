@@ -717,4 +717,78 @@ router.get(
   })
 );
 
+// DELETE /api/attendance/:id — delete a single attendance entry (HR Admin).
+router.delete(
+  "/:id",
+  asyncHandler(async (req, res) => {
+    const tenantId = (req as any).tenantId as string;
+    const actor = (req as any).actor;
+
+    const existing = await prisma.attendanceRecord.findFirst({
+      where: { id: req.params.id, tenantId },
+    });
+    if (!existing) throw new HttpError(404, "Attendance record not found");
+
+    await prisma.attendanceRecord.delete({ where: { id: existing.id } });
+
+    await writeAudit({
+      tenantId,
+      actorName: actor.name,
+      actorRole: actor.role,
+      action: "ATTENDANCE_DELETED",
+      entityType: "Attendance",
+      entityId: existing.id,
+      beforeState: {
+        employeeId: existing.employeeId,
+        date: existing.date,
+        status: existing.status,
+      },
+      ipAddress: clientIp(req),
+    });
+
+    res.json({ ok: true });
+  })
+);
+
+const resetSchema = z.object({
+  employeeId: z.string().min(1),
+  date: z.string(),
+});
+
+// POST /api/attendance/reset — clear an entry back to "Not Marked".
+router.post(
+  "/reset",
+  asyncHandler(async (req, res) => {
+    const tenantId = (req as any).tenantId as string;
+    const actor = (req as any).actor;
+    const { employeeId, date } = resetSchema.parse(req.body);
+
+    if (!isValidDateString(date)) throw new HttpError(400, "Invalid date");
+
+    const existing = await prisma.attendanceRecord.findUnique({
+      where: { tenantId_employeeId_date: { tenantId, employeeId, date } },
+    });
+
+    if (existing) {
+      await prisma.attendanceRecord.delete({ where: { id: existing.id } });
+    }
+
+    await writeAudit({
+      tenantId,
+      actorName: actor.name,
+      actorRole: actor.role,
+      action: "ATTENDANCE_RESET",
+      entityType: "Attendance",
+      entityId: existing?.id,
+      beforeState: existing
+        ? { employeeId, date, status: existing.status }
+        : { employeeId, date, status: "Not Marked" },
+      afterState: { employeeId, date, status: "Not Marked" },
+      ipAddress: clientIp(req),
+    });
+
+    res.json({ ok: true, status: "Not Marked" });
+  })
+);
+
 export default router;

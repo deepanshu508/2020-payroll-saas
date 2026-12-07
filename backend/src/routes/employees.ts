@@ -587,6 +587,7 @@ router.delete(
       await tx.attendanceRecord.deleteMany({ where: { employeeId: existing.id } });
       await tx.leaveRequest.deleteMany({ where: { employeeId: existing.id } });
       await tx.salary.deleteMany({ where: { employeeId: existing.id } });
+      await tx.expense.deleteMany({ where: { employeeId: existing.id } });
       await tx.employee.delete({ where: { id: existing.id } });
     });
 

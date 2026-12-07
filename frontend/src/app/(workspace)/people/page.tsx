@@ -115,6 +115,8 @@ export default function PeoplePage() {
   const [editOpen, setEditOpen] = React.useState(false);
   const [deleteOpen, setDeleteOpen] = React.useState(false);
   const [deleting, setDeleting] = React.useState(false);
+  const [deleteTarget, setDeleteTarget] = React.useState<Employee | null>(null);
+  const [singleDeleting, setSingleDeleting] = React.useState(false);
 
   const loadEmployees = React.useCallback(async () => {
     setIsLoading(true);
@@ -218,7 +220,7 @@ export default function PeoplePage() {
         header: () => <div className="text-right">Actions</div>,
         enableSorting: false,
         cell: ({ row }) => (
-          <div className="flex justify-end">
+          <div className="flex justify-end gap-1">
             <Button
               variant="outline"
               size="sm"
@@ -231,6 +233,18 @@ export default function PeoplePage() {
             >
               <Pencil className="h-3.5 w-3.5" strokeWidth={1.5} />
               Edit
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7 text-[#B91C1C] hover:bg-[#FEF2F2]"
+              aria-label="Delete employee"
+              onClick={(e) => {
+                e.stopPropagation();
+                setDeleteTarget(row.original);
+              }}
+            >
+              <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
             </Button>
           </div>
         ),
@@ -283,6 +297,22 @@ export default function PeoplePage() {
       toast(e?.message ?? "Delete failed", "error");
     } finally {
       setDeleting(false);
+    }
+  };
+
+  const confirmSingleDelete = async () => {
+    if (!deleteTarget) return;
+    setSingleDeleting(true);
+    try {
+      await apiFetch(`/api/employees/${deleteTarget.id}`, { method: "DELETE" });
+      setData((prev) => prev.filter((e) => e.id !== deleteTarget.id));
+      setDeleteTarget(null);
+      await loadEmployees();
+      toast(`${deleteTarget.firstName} ${deleteTarget.lastName} deleted`);
+    } catch (e: any) {
+      toast(e?.message ?? "Delete failed", "error");
+    } finally {
+      setSingleDeleting(false);
     }
   };
 
@@ -375,7 +405,7 @@ export default function PeoplePage() {
             </Button>
             <Button size="sm" variant="destructive" onClick={() => setDeleteOpen(true)}>
               <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
-              Delete
+              Delete Selected ({selectedIds.length})
             </Button>
           </div>
         </div>
@@ -495,6 +525,36 @@ export default function PeoplePage() {
             </Button>
             <Button variant="destructive" onClick={confirmDelete} disabled={deleting}>
               {deleting ? "Deleting…" : "Delete permanently"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={deleteTarget !== null}
+        onOpenChange={(v) => !v && setDeleteTarget(null)}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              Delete {deleteTarget?.firstName} {deleteTarget?.lastName} (
+              {deleteTarget?.employeeCode})?
+            </DialogTitle>
+            <DialogDescription>
+              This will permanently remove the employee and their attendance/payroll
+              records. This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleteTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={confirmSingleDelete}
+              disabled={singleDeleting}
+            >
+              {singleDeleting ? "Deleting…" : "Delete permanently"}
             </Button>
           </DialogFooter>
         </DialogContent>

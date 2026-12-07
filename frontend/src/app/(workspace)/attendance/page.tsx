@@ -8,6 +8,7 @@ import {
   CheckCheck,
   CalendarDays,
   Pencil,
+  Trash2,
   Loader2,
   Search,
 } from "lucide-react";
@@ -298,6 +299,30 @@ export default function AttendancePage() {
     setMarkOpen(true);
   };
 
+  const clearAttendance = async (row: AttRow) => {
+    if (!row?.id) return;
+    const name = `${row.firstName} ${row.lastName}`.trim();
+    if (
+      !window.confirm(
+        `Reset ${name}'s attendance for ${formatDayLabel(row.date)} back to "Not Marked"?`
+      )
+    ) {
+      return;
+    }
+    try {
+      await apiFetch("/api/attendance/reset", {
+        method: "POST",
+        body: JSON.stringify({ employeeId: row.employeeId, date: row.date }),
+      });
+      setMarkOpen(false);
+      setEditTarget(null);
+      await load();
+      toast("Attendance cleared");
+    } catch (e: any) {
+      toast(e?.message ?? "Failed to clear attendance", "error");
+    }
+  };
+
   const kpis = [
     { label: "Present", value: summary.present, accent: "bg-[#F0FDF4] text-[#15803D]" },
     { label: "Late", value: summary.late, accent: "bg-[#FFFBEB] text-[#B45309]" },
@@ -429,7 +454,7 @@ export default function AttendancePage() {
       <Card>
         <CardContent className="p-0">
           {view === "daily" ? (
-            <DailyTable loading={loading} rows={rows} summary={summary} onEdit={openEdit} />
+            <DailyTable loading={loading} rows={rows} summary={summary} onEdit={openEdit} onClear={clearAttendance} />
           ) : (
             <MonthlyTable loading={monthlyLoading} rows={monthly} />
           )}
@@ -445,6 +470,7 @@ export default function AttendancePage() {
           setMarkOpen(false);
           load();
         }}
+        onClear={clearAttendance}
       />
     </div>
   );
@@ -455,11 +481,13 @@ function DailyTable({
   rows,
   summary,
   onEdit,
+  onClear,
 }: {
   loading: boolean;
   rows: AttRow[];
   summary: Summary;
   onEdit: (row: AttRow) => void;
+  onClear: (row: AttRow) => void;
 }) {
   return (
     <Table>
@@ -472,7 +500,7 @@ function DailyTable({
           <TableHead className="text-right">Work Hours</TableHead>
           <TableHead className="text-right">OT</TableHead>
           <TableHead>Status</TableHead>
-          <TableHead className="w-16" />
+          <TableHead className="w-20" />
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -509,9 +537,22 @@ function DailyTable({
                 <StatusPill status={r.status} />
               </TableCell>
               <TableCell>
-                <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onEdit(r)}>
-                  <Pencil className="h-3.5 w-3.5" strokeWidth={1.5} />
-                </Button>
+                <div className="flex items-center justify-end gap-0.5">
+                  <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onEdit(r)}>
+                    <Pencil className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  </Button>
+                  {r.id && r.status !== "Not Marked" && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7 text-[#B91C1C] hover:bg-[#FEF2F2]"
+                      aria-label="Clear attendance"
+                      onClick={() => onClear(r)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                    </Button>
+                  )}
+                </div>
               </TableCell>
             </TableRow>
           ))
@@ -580,12 +621,14 @@ function MarkAttendanceDialog({
   date,
   editTarget,
   onSaved,
+  onClear,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   date: string;
   editTarget: AttRow | null;
   onSaved: () => void;
+  onClear: (row: AttRow) => void;
 }) {
   const isEdit = !!editTarget;
   const [employees, setEmployees] = React.useState<EmployeeOption[]>([]);
@@ -755,6 +798,16 @@ function MarkAttendanceDialog({
         </div>
 
         <DialogFooter>
+          {isEdit && editTarget?.id && (
+            <Button
+              variant="outline"
+              className="mr-auto border-[#B91C1C] text-[#B91C1C] hover:bg-[#FEF2F2]"
+              onClick={() => onClear(editTarget)}
+            >
+              <Trash2 className="h-4 w-4" strokeWidth={1.5} />
+              Clear / Delete Record
+            </Button>
+          )}
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button onClick={submit} disabled={saving}>
             {saving ? <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} /> : null}
