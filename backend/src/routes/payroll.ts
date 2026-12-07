@@ -22,7 +22,8 @@ const router = Router();
 // ---------------------------- Helpers ----------------------------
 
 // Loss-of-pay days for an employee in a month, derived from attendance.
-// When there are no attendance records at all we default to full pay (LOP 0)
+// An imported MonthlyAttendanceSummary (paid days from a sheet) always wins,
+// then we fall back to AttendanceRecord aggregation, and finally default to 0
 // so payroll never breaks before attendance has been logged for the month.
 async function computeLopDays(
   tenantId: string,
@@ -30,6 +31,13 @@ async function computeLopDays(
   month: string
 ): Promise<number> {
   if (!/^\d{4}-\d{2}$/.test(month)) return 0;
+
+  // Imported / HR-synced monthly summary (paid days) takes precedence.
+  const summary = await prisma.monthlyAttendanceSummary.findUnique({
+    where: { tenantId_employeeId_month: { tenantId, employeeId, month } },
+    select: { lopDays: true },
+  });
+  if (summary) return summary.lopDays;
 
   const records = await prisma.attendanceRecord.findMany({
     where: { tenantId, employeeId, date: { startsWith: month } },

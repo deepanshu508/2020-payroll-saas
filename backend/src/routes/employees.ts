@@ -420,6 +420,7 @@ router.post(
       // the transaction never trips a foreign-key constraint, even at scale.
       await tx.payslip.deleteMany({ where: { employeeId: { in: deletedIds } } });
       await tx.attendanceRecord.deleteMany({ where: { employeeId: { in: deletedIds } } });
+      await tx.monthlyAttendanceSummary.deleteMany({ where: { employeeId: { in: deletedIds } } });
       await tx.leaveRequest.deleteMany({ where: { employeeId: { in: deletedIds } } });
       await tx.salary.deleteMany({ where: { employeeId: { in: deletedIds } } });
       await tx.expense.deleteMany({ where: { employeeId: { in: deletedIds } } });
@@ -585,6 +586,7 @@ router.delete(
     await prisma.$transaction(async (tx) => {
       await tx.payslip.deleteMany({ where: { employeeId: existing.id } });
       await tx.attendanceRecord.deleteMany({ where: { employeeId: existing.id } });
+      await tx.monthlyAttendanceSummary.deleteMany({ where: { employeeId: existing.id } });
       await tx.leaveRequest.deleteMany({ where: { employeeId: existing.id } });
       await tx.salary.deleteMany({ where: { employeeId: existing.id } });
       await tx.expense.deleteMany({ where: { employeeId: existing.id } });

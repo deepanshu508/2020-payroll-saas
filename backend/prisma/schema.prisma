@@ -42,6 +42,7 @@ model Tenant {
   holidays  Holiday[]
   salaryStructures SalaryStructure[]
   attendanceRecords AttendanceRecord[]
+  monthlyAttendanceSummaries MonthlyAttendanceSummary[]
 }
 
 model User {
@@ -111,6 +112,7 @@ model Employee {
   salary        Salary?
   leaveRequests LeaveRequest[]
   attendance    AttendanceRecord[]
+  monthlyAttendanceSummaries MonthlyAttendanceSummary[]
   payslips      Payslip[]
 
   @@unique([tenantId, employeeCode])
@@ -211,6 +213,28 @@ model AttendanceRecord {
   @@unique([tenantId, employeeId, date])
   @@index([tenantId, date])
   @@index([tenantId, employeeId])
+}
+
+// Monthly roll-up imported from an attendance/agency sheet (e.g. 2020 Nov.xlsx)
+// or synced by HR. Keyed by [tenantId, employeeId, month]; drives payroll LOP.
+model MonthlyAttendanceSummary {
+  id             String   @id @default(cuid())
+  tenantId       String
+  employeeId     String
+  month          String // YYYY-MM
+  paidDays       Float    @default(0)
+  totalMonthDays Int      @default(30)
+  lopDays        Float    @default(0)
+  halfDays       Float    @default(0)
+  source         String   @default("import") // import | manual
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, employeeId, month])
+  @@index([tenantId, month])
 }
 
 model LeaveRequest {

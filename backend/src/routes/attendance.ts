@@ -13,8 +13,25 @@ import {
   workMinutesBetween,
 } from "../lib/ist";
 import { z } from "zod";
+import multer from "multer";
+import * as XLSX from "xlsx";
+import {
+  RATES,
+  computeSalary,
+  computeSalaryFromStructure,
+  computeEmployeeDeductions,
+  getActiveSalaryStructureComponents,
+  daysInMonth,
+  slugify,
+} from "../lib/salary";
+import type { StructureComponent } from "../lib/salary";
 
 const router = Router();
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 25 * 1024 * 1024 },
+});
 
 const ATTENDANCE_STATUSES = [
   "Present",
@@ -788,6 +805,366 @@ router.post(
     });
 
     res.json({ ok: true, status: "Not Marked" });
+  })
+);
+
+// ---------------------------- Sheet import ----------------------------
+
+type RawRow = Record<string, any>;
+
+interface ImportEntry {
+  empCode: string;
+  name: string;
+  doj: string | null;
+  agency: string;
+  month: string;
+  paidDays: number;
+}
+
+const MONTH_NUMBERS: Record<string, string> = {
+  january: "01", february: "02", march: "03", april: "04", may: "05",
+  june: "06", july: "07", august: "08", september: "09", october: "10",
+  november: "11", december: "12",
+};
+
+function pad2(n: number | string): string {
+  return String(n).padStart(2, "0");
+}
+
+function excelSerialToDate(serial: number): Date | null {
+  if (!isFinite(serial) || serial <= 0) return null;
+  const d = new Date(Math.round((serial - 25569) * 86400 * 1000));
+  return isNaN(d.getTime()) ? null : d;
+}
+
+// Parse DOJ from Excel serial, YYYY-MM-DD or DD-MM-YYYY into "YYYY-MM-DD".
+function parseDateValue(v: unknown): string | null {
+  if (v === null || v === undefined) return null;
+  if (typeof v === "number") {
+    const d = excelSerialToDate(v);
+    return d ? d.toISOString().slice(0, 10) : null;
+  }
+  const s = String(v).trim();
+  if (!s) return null;
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  const m = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})/);
+  if (m) return `${m[3]}-${pad2(m[2])}-${pad2(m[1])}`;
+  const num = Number(s);
+  if (!isNaN(num) && num > 20000 && num < 60000) {
+    const d = excelSerialToDate(num);
+    return d ? d.toISOString().slice(0, 10) : null;
+  }
+  return null;
+}
+
+// Parse "Salary Of (Month)" into "YYYY-MM", with fallback to defaultMonth.
+function parseMonthValue(v: unknown, fallback?: string): string | null {
+  if (v === null || v === undefined || v === "") return fallback ?? null;
+  if (typeof v === "number") {
+    const d = excelSerialToDate(v);
+    return d
+      ? `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}`
+      : (fallback ?? null);
+  }
+  const s = String(v).trim();
+  if (!s) return fallback ?? null;
+  const m = s.match(/^(\d{4})-(\d{2})/);
+  if (m) return `${m[1]}-${m[2]}`;
+  const named = s.match(/^([A-Za-z]+)\s+(\d{4})/);
+  if (named) {
+    const key = MONTH_NUMBERS[named[1].toLowerCase()];
+    if (key) return `${named[2]}-${key}`;
+  }
+  const num = Number(s);
+  if (!isNaN(num) && num > 20000 && num < 60000) {
+    const d = excelSerialToDate(num);
+    return d
+      ? `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}`
+      : (fallback ?? null);
+  }
+  return fallback ?? null;
+}
+
+function findHeaderKey(row: RawRow, patterns: RegExp[]): string | null {
+  for (const key of Object.keys(row)) {
+    const k = key.trim().toLowerCase();
+    for (const p of patterns) {
+      if (p.test(k)) return key;
+    }
+  }
+  return null;
+}
+
+function cellValue(row: RawRow, patterns: RegExp[]): unknown {
+  const key = findHeaderKey(row, patterns);
+  return key ? row[key] : undefined;
+}
+
+function toFloat(v: unknown): number | null {
+  if (v === null || v === undefined || v === "") return null;
+  const n = parseFloat(String(v).replace(/[^0-9.\-]/g, ""));
+  return isNaN(n) ? null : n;
+}
+
+function splitName(fullName: string): { firstName: string; lastName: string } {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return { firstName: "", lastName: "" };
+  return { firstName: parts[0], lastName: parts.slice(1).join(" ") };
+}
+
+function salaryForImport(ctc: number, components: StructureComponent[] | null) {
+  if (components && components.length > 0) {
+    return computeSalaryFromStructure(ctc, components);
+  }
+  return computeSalary(ctc);
+}
+
+// POST /api/attendance/import-sheet — parse an uploaded agency/attendance sheet
+// (2020 Nov.xlsx, .xlsx/.xls/.csv), upsert employees, store monthly paid-days
+// summaries and immediately return payroll calculations for every row.
+router.post(
+  "/import-sheet",
+  upload.single("file"),
+  asyncHandler(async (req, res) => {
+    const tenantId = (req as any).tenantId as string;
+    const tenant = (req as any).tenant;
+    const actor = (req as any).actor;
+
+    const rawMonth = (req.body?.defaultMonth ?? req.query?.defaultMonth) as
+      | string
+      | undefined;
+    const defaultMonth =
+      typeof rawMonth === "string" && /^\d{4}-\d{2}$/.test(rawMonth)
+        ? rawMonth
+        : istToday().slice(0, 7);
+
+    if (!req.file) throw new HttpError(400, "No file uploaded");
+
+    let rows: RawRow[] = [];
+    try {
+      const wb = XLSX.read(req.file.buffer, { type: "buffer", cellDates: false });
+      const sheetName = wb.SheetNames[0];
+      if (!sheetName) throw new Error("empty workbook");
+      rows = XLSX.utils.sheet_to_json<RawRow>(wb.Sheets[sheetName], {
+        defval: "",
+      });
+    } catch {
+      throw new HttpError(400, "Could not parse file — upload a valid .xlsx/.xls/.csv");
+    }
+
+    if (rows.length === 0) throw new HttpError(400, "No data rows found in sheet");
+
+    // 1. Normalize every row into a typed entry.
+    const entries: ImportEntry[] = [];
+    for (const row of rows) {
+      const empCode = String(cellValue(row, [/\b(code|emp\s*code|employee\s*code)\b/]) ?? "").trim();
+      const name = String(
+        cellValue(row, [/^name$/, /^employee\s*name$/, /^employee$/]) ?? ""
+      ).trim();
+      if (!empCode && !name) continue;
+
+      const doj = parseDateValue(
+        cellValue(row, [/\bdoj\b/, /date\s*of\s*joining/, /joining\s*date/])
+      );
+      const agency =
+        String(cellValue(row, [/agency/, /department/, /company/]) ?? "").trim() ||
+        "Operations";
+      const month = parseMonthValue(
+        cellValue(row, [/salary\s*of/, /\bmonth\b/]),
+        defaultMonth
+      );
+      const paidRaw = toFloat(cellValue(row, [/paid\s*days/, /paid/]));
+      // Blank / unparseable paid days => full month (no LOP).
+      const totalDays = daysInMonth(month ?? defaultMonth);
+      const paidDays =
+        paidRaw === null ? totalDays : Math.max(0, Math.min(paidRaw, totalDays));
+
+      entries.push({
+        empCode: empCode || `AUTO-${slugify(name) || "employee"}`,
+        name: name || empCode || "Employee",
+        doj,
+        agency,
+        month: month ?? defaultMonth,
+        paidDays,
+      });
+    }
+
+    if (entries.length === 0) throw new HttpError(400, "No recognizable rows found");
+
+    const components = await getActiveSalaryStructureComponents(tenantId);
+    const cleanDomain = (tenant?.domain ?? "company.in").replace(/^https?:\/\//, "");
+
+    // 2. Upsert employees by Employee Code (deduped across both months).
+    const uniqueCodes = [...new Set(entries.map((e) => e.empCode))];
+    const empMap = new Map<string, { employee: any; salary: any; hasStructure: boolean }>();
+
+    for (const code of uniqueCodes) {
+      const entry = entries.find((e) => e.empCode === code)!;
+      const { firstName, lastName } = splitName(entry.name);
+      const doj = entry.doj ? new Date(entry.doj) : new Date();
+      const department = entry.agency || "Operations";
+
+      const existing = await prisma.employee.findUnique({
+        where: { tenantId_employeeCode: { tenantId, employeeCode: code } },
+        include: { salary: true },
+      });
+
+      if (existing) {
+        const updated = await prisma.employee.update({
+          where: { id: existing.id },
+          data: { firstName, lastName, dateOfJoining: doj, department, status: "Active" },
+          include: { salary: true },
+        });
+        empMap.set(code, {
+          employee: updated,
+          salary: updated.salary ?? salaryForImport(updated.annualCtc ?? 0, components),
+          hasStructure: Boolean(updated.salary),
+        });
+      } else {
+        const salary = salaryForImport(0, components);
+        const created = await prisma.employee.create({
+          data: {
+            tenantId,
+            employeeCode: code,
+            firstName,
+            lastName,
+            email: `${slugify(entry.name) || "employee"}.${code}@${cleanDomain}`,
+            phone: "",
+            department,
+            designation: "Operations",
+            location: "",
+            employmentType: "Full-time",
+            status: "Active",
+            dateOfJoining: doj,
+            dateOfBirth: new Date("1995-01-01"),
+            gender: "Not specified",
+            annualCtc: 0,
+          },
+        });
+        await prisma.salary.create({
+          data: { employeeId: created.id, tenantId, ...salary },
+        });
+        empMap.set(code, {
+          employee: created,
+          salary,
+          hasStructure: true,
+        });
+      }
+    }
+
+    // 3. Upsert MonthlyAttendanceSummary for each (employee, month) pair.
+    for (const entry of entries) {
+      const mapped = empMap.get(entry.empCode);
+      if (!mapped) continue;
+      const totalDays = daysInMonth(entry.month);
+      const paidDays = Math.max(0, Math.min(entry.paidDays, totalDays));
+      const lopDays = Math.max(0, Math.round((totalDays - paidDays) * 100) / 100);
+      const halfDays = Math.abs(paidDays - Math.round(paidDays)) === 0.5 ? 1 : 0;
+
+      await prisma.monthlyAttendanceSummary.upsert({
+        where: {
+          tenantId_employeeId_month: {
+            tenantId,
+            employeeId: mapped.employee.id,
+            month: entry.month,
+          },
+        },
+        update: {
+          paidDays,
+          totalMonthDays: totalDays,
+          lopDays,
+          halfDays,
+          source: "import",
+        },
+        create: {
+          tenantId,
+          employeeId: mapped.employee.id,
+          month: entry.month,
+          paidDays,
+          totalMonthDays: totalDays,
+          lopDays,
+          halfDays,
+          source: "import",
+        },
+      });
+    }
+
+    // 4. Build the instant calculation rows grouped by month.
+    const calcRows: any[] = [];
+    for (const entry of entries) {
+      const mapped = empMap.get(entry.empCode);
+      if (!mapped) continue;
+      const salary = mapped.salary ?? {};
+      const annualCtc = salary.annualCTC ?? mapped.employee.annualCtc ?? 0;
+      const monthlyGross = salary.grossMonthly ?? 0;
+      const basic = salary.basic ?? 0;
+      const totalDays = daysInMonth(entry.month);
+      const paidDays = Math.max(0, Math.min(entry.paidDays, totalDays));
+      const lopDays = Math.max(0, Math.round((totalDays - paidDays) * 100) / 100);
+      const earnedGross = Math.round((monthlyGross * paidDays) / totalDays);
+
+      let pf = Math.round(Math.min(basic, RATES.pfWageCeiling) * RATES.pfEmployee);
+      let esic = 0;
+      let pt = 0;
+      let tds = 0;
+      if (components && components.length > 0) {
+        const d = computeEmployeeDeductions(monthlyGross, basic, components);
+        pf = d.epf;
+        esic = d.esic;
+        pt = d.pt;
+        tds = d.tds;
+      }
+      const totalDeductions = pf + esic + pt + tds;
+      const netPay = Math.max(0, earnedGross - totalDeductions);
+
+      calcRows.push({
+        empCode: entry.empCode,
+        name: entry.name,
+        doj: entry.doj,
+        department: entry.agency || "Operations",
+        month: entry.month,
+        totalDays,
+        paidDays,
+        lopDays,
+        annualCtc,
+        monthlyGross,
+        earnedGross,
+        pf,
+        esic,
+        pt,
+        tds,
+        netPay,
+        hasSalaryStructure: mapped.hasStructure,
+      });
+    }
+
+    const monthsDetected = [...new Set(calcRows.map((r) => r.month))].sort();
+    const totalGross = calcRows.reduce((s, r) => s + r.earnedGross, 0);
+    const totalNetPay = calcRows.reduce((s, r) => s + r.netPay, 0);
+    const totalLopDays = calcRows.reduce((s, r) => s + r.lopDays, 0);
+
+    await writeAudit({
+      tenantId,
+      actorName: actor.name,
+      actorRole: actor.role,
+      action: "ATTENDANCE_SHEET_IMPORTED",
+      entityType: "Attendance",
+      afterState: {
+        employeesSynced: uniqueCodes.length,
+        rowsProcessed: entries.length,
+        monthsDetected,
+      },
+      ipAddress: clientIp(req),
+    });
+
+    res.json({
+      ok: true,
+      monthsDetected,
+      employeesSynced: uniqueCodes.length,
+      rowsProcessed: entries.length,
+      summary: { totalGross, totalNetPay, totalLopDays },
+      rows: calcRows,
+    });
   })
 );
 

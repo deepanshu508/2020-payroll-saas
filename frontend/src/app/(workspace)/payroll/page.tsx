@@ -10,6 +10,7 @@ import {
   PlayCircle,
   ShieldCheck,
   Loader2,
+  FileSpreadsheet,
 } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
@@ -31,6 +32,7 @@ import { apiFetch } from "@/lib/api";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { PayslipsDrawer } from "@/components/payroll/payslips-drawer";
+import { ImportSheetDialog } from "@/components/attendance/import-sheet-dialog";
 import {
   Select,
   SelectContent,
@@ -107,6 +109,7 @@ export default function PayrollPage() {
   const [payslipsOpen, setPayslipsOpen] = React.useState(false);
   const [selectedPeriod, setSelectedPeriod] = React.useState("November 2026");
   const [selectedMonth, setSelectedMonth] = React.useState("2026-11");
+  const [importOpen, setImportOpen] = React.useState(false);
 
   const openPayslips = (run: PayrollRun) => {
     setPayslipsRun(run);
@@ -195,9 +198,15 @@ export default function PayrollPage() {
         title="Run Payroll"
         description={`Process the ${selectedPeriod} payroll cycle`}
         actions={
-          <Link href="/salary-structures">
-            <Button variant="outline">Salary Structures</Button>
-          </Link>
+          <>
+            <Button variant="outline" onClick={() => setImportOpen(true)}>
+              <FileSpreadsheet className="h-4 w-4" strokeWidth={1.5} />
+              Upload Attendance Sheet
+            </Button>
+            <Link href="/salary-structures">
+              <Button variant="outline">Salary Structures</Button>
+            </Link>
+          </>
         }
       />
 
@@ -402,6 +411,13 @@ export default function PayrollPage() {
         run={payslipsRun}
         open={payslipsOpen}
         onOpenChange={setPayslipsOpen}
+      />
+
+      <ImportSheetDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        defaultMonth={selectedMonth}
+        onImported={loadRuns}
       />
     </div>
   );

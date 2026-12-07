@@ -11,6 +11,7 @@ import {
   Trash2,
   Loader2,
   Search,
+  FileSpreadsheet,
 } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
@@ -46,6 +47,7 @@ import {
 import { apiFetch } from "@/lib/api";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
+import { ImportSheetDialog } from "@/components/attendance/import-sheet-dialog";
 import {
   istToday,
   istParts,
@@ -184,6 +186,7 @@ export default function AttendancePage() {
   const [markOpen, setMarkOpen] = React.useState(false);
   const [editTarget, setEditTarget] = React.useState<AttRow | null>(null);
   const [markingAll, setMarkingAll] = React.useState(false);
+  const [importOpen, setImportOpen] = React.useState(false);
 
   const monthlyMonth = date.slice(0, 7);
 
@@ -337,6 +340,10 @@ export default function AttendancePage() {
         description={`Daily attendance register · ${formatDayLabel(date)}`}
         actions={
           <>
+            <Button variant="outline" onClick={() => setImportOpen(true)}>
+              <FileSpreadsheet className="h-4 w-4" strokeWidth={1.5} />
+              Upload Sheet
+            </Button>
             <Button variant="outline" onClick={view === "daily" ? exportDaily : exportMonthly}>
               <Download className="h-4 w-4" strokeWidth={1.5} />
               Export CSV
@@ -471,6 +478,12 @@ export default function AttendancePage() {
           load();
         }}
         onClear={clearAttendance}
+      />
+      <ImportSheetDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        defaultMonth={monthlyMonth}
+        onImported={load}
       />
     </div>
   );
