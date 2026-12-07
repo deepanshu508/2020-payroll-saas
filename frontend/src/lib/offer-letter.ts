@@ -1,7 +1,6 @@
 import { jsPDF } from "jspdf";
 import { numberToIndianWords } from "./format";
 import { LOGO_DATA_URI } from "./payslip-assets";
-import { getCompanyProfile, fullCompanyAddress } from "./company";
 
 export interface AnnexureRow {
   head: string;
@@ -28,6 +27,10 @@ export interface OfferLetterForm {
   annexure: AnnexureRow[];
 }
 
+// Locked signatory — every generated offer letter carries this signature.
+export const SIGNATORY = { name: "Rahul Nishad", title: "COO" } as const;
+export const BRAND_NAME = "2020Technologies";
+
 export const PF_HEADS = ["Employee Provident Fund", "Employer Provident Fund"] as const;
 
 export function defaultForm(): OfferLetterForm {
@@ -44,8 +47,8 @@ export function defaultForm(): OfferLetterForm {
     grade: "S1",
     monthlyCtc: 0,
     pfMode: "with",
-    signatoryName: "Rahul Nishad",
-    signatoryTitle: "COO",
+    signatoryName: SIGNATORY.name,
+    signatoryTitle: SIGNATORY.title,
     annexure: [],
   };
 }
@@ -61,7 +64,7 @@ export function computeAnnexure(monthlyCtc: number, pfMode: "with" | "without"):
   const epf = pfMode === "with" ? 1875 : 0;
   const employerPf = pfMode === "with" ? 1875 : 0;
 
-  const rows: AnnexureRow[] = [
+  return [
     { head: "Basic", monthly: basic, annual: basic * 12, editable: true },
     { head: "HRA", monthly: hra, annual: hra * 12, editable: true },
     { head: "Statutory Bonus", monthly: bonus, annual: bonus * 12, editable: true },
@@ -69,11 +72,19 @@ export function computeAnnexure(monthlyCtc: number, pfMode: "with" | "without"):
     { head: "Employee Provident Fund", monthly: epf, annual: epf * 12, editable: true },
     { head: "Employer Provident Fund", monthly: employerPf, annual: employerPf * 12, editable: true },
   ];
-  return rows;
 }
 
 export function annexureGross(rows: AnnexureRow[]): number {
   return rows.reduce((s, r) => s + (Number(r.monthly) || 0), 0);
+}
+
+// Rows actually shown in Annexure-I: when "Without PF" the PF lines are omitted.
+export function visibleAnnexureRows(form: OfferLetterForm): AnnexureRow[] {
+  const rows = form.annexure.length ? form.annexure : computeAnnexure(form.monthlyCtc, form.pfMode);
+  if (form.pfMode === "without") {
+    return rows.filter((r) => !(PF_HEADS as readonly string[]).includes(r.head));
+  }
+  return rows;
 }
 
 export function ctcInWords(monthlyCtc: number): string {
@@ -88,13 +99,19 @@ export function firstNameOf(name: string): string {
   return (name || "").trim().split(/\s+/)[0] || "Employee";
 }
 
+// Blank designation defaults to "Executive" so the letter never prints empty
+// quotes like `""` / `" "`.
+export function designationLabel(designation: string): string {
+  return (designation || "").trim() || "Executive";
+}
+
 // ---------------------------------------------------------------------------
 // Letter copy (single source of truth for the live preview AND the PDF).
 // ---------------------------------------------------------------------------
 
 export function offerLetterClauses(form: OfferLetterForm): { title: string; body: string }[] {
   const c = form.clientName || "the Company";
-  const d = form.designation || "the designated role";
+  const d = designationLabel(form.designation);
   const g = form.grade || "the applicable grade";
   const doj = form.doj || "the date of joining communicated separately";
   const loc = form.location || "the location communicated separately";
@@ -115,7 +132,7 @@ export function offerLetterClauses(form: OfferLetterForm): { title: string; body
     },
     {
       title: "4. Probation & Confirmation",
-      body: "You will be on probation for a period of six (6) months from the date of joining, which may be extended at the Company's discretion. Confirmation shall be subject to satisfactory performance and conduct.",
+      body: "You will be on probation for a period of 03 (Three) months from the date of joining, which may be extended at the Company's discretion. Confirmation shall be subject to satisfactory performance and conduct.",
     },
     {
       title: "5. Remuneration",
@@ -167,7 +184,7 @@ export function offerLetterClauses(form: OfferLetterForm): { title: string; body
     },
     {
       title: "17. Termination / Notice Period",
-      body: "Either party may terminate employment by providing the notice period specified in the appointment letter, or payment in lieu thereof, subject to Company policy.",
+      body: "Either party may terminate this employment by giving 15 days' notice in writing, or salary in lieu thereof, subject to the Company's policy.",
     },
     {
       title: "18. Resignation",
@@ -187,7 +204,7 @@ export function offerLetterClauses(form: OfferLetterForm): { title: string; body
     },
     {
       title: "22. Governing Law & Jurisdiction",
-      body: "This offer letter shall be governed by the laws of India, and the courts of Delhi shall have exclusive jurisdiction over any dispute arising out of it.",
+      body: "This offer letter shall be governed by the laws of India, and the courts of Karnataka shall have exclusive jurisdiction over any dispute arising out of it.",
     },
     {
       title: "23. Acceptance",
@@ -196,58 +213,59 @@ export function offerLetterClauses(form: OfferLetterForm): { title: string; body
   ];
 }
 
-export const JOINING_DOCUMENTS: string[] = [
-  "Passport-size photographs (4 copies)",
-  "Educational qualification certificates (originals for verification)",
-  "Experience & relieving letters from previous employers",
-  "PAN Card (copy)",
-  "Aadhaar Card (copy)",
-  "Proof of current address (Aadhaar / Utility Bill)",
-  "Bank account details (cancelled cheque / passbook copy)",
-  "Form 16 / last salary slip (if applicable)",
+export interface JoiningDoc {
+  title: string;
+  detail?: string;
+}
+
+export const JOINING_DOCUMENTS: JoiningDoc[] = [
+  { title: "Education Certificates" },
+  { title: "Experience Related" },
+  { title: "Others", detail: "4 passport size photographs" },
 ];
 
 // ---------------------------------------------------------------------------
-// PDF generation (Times New Roman serif, matching the payslip letterhead).
+// PDF generation (Times New Roman serif, clean 2020Technologies letterhead).
 // ---------------------------------------------------------------------------
 
 const PAGE_W = 595.28;
 const PAGE_H = 841.89;
-const MARGIN = 54;
+const MARGIN = 56;
 const CONTENT_W = PAGE_W - MARGIN * 2;
 
 const INK: [number, number, number] = [15, 23, 42];
 const SLATE: [number, number, number] = [51, 65, 85];
 const MUTED: [number, number, number] = [100, 116, 139];
-const BORDER: [number, number, number] = [226, 232, 240];
+const BRAND_BLUE: [number, number, number] = [30, 58, 138];
+const BORDER: [number, number, number] = [203, 213, 225];
 const HEADER_BG: [number, number, number] = [248, 250, 252];
+
+// Official 2020Technologies logo (frontend/public/2020-logo.png), natural
+// aspect ratio 358:155. Rendered ~38mm wide with proportional height.
+const LOGO_ASPECT = 358 / 155;
+const LOGO_WIDTH = 108; // pt (~38mm)
+const LOGO_HEIGHT = LOGO_WIDTH / LOGO_ASPECT;
 
 function setFont(doc: jsPDF, style: "normal" | "bold" | "italic") {
   doc.setFont("times", style);
 }
 
-let logoAspect: number | null = null;
-function loadLogoAspect(): Promise<number> {
-  if (logoAspect !== null) return Promise.resolve(logoAspect);
-  return new Promise((resolve) => {
-    if (typeof window === "undefined" || typeof Image === "undefined") {
-      logoAspect = 1;
-      resolve(1);
-      return;
-    }
-    const img = new Image();
-    img.onload = () => {
-      const w = img.naturalWidth || img.width || 0;
-      const h = img.naturalHeight || img.height || 0;
-      logoAspect = w && h ? w / h : 1;
-      resolve(logoAspect);
-    };
-    img.onerror = () => {
-      logoAspect = 1;
-      resolve(1);
-    };
-    img.src = LOGO_DATA_URI;
-  });
+// Clean letterhead: logo top-left + right-aligned "Private & Confidential" +
+// bottom border rule. Returns content start Y so nothing ever overlaps.
+function drawBrandHeader(doc: jsPDF): number {
+  doc.addImage(LOGO_DATA_URI, "PNG", MARGIN, MARGIN + 2, LOGO_WIDTH, LOGO_HEIGHT);
+
+  setFont(doc, "normal");
+  doc.setFontSize(8);
+  doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+  doc.text("Private & Confidential", PAGE_W - MARGIN, MARGIN + 14, { align: "right" });
+
+  const ruleY = MARGIN + 2 + LOGO_HEIGHT + 8;
+  doc.setDrawColor(BRAND_BLUE[0], BRAND_BLUE[1], BRAND_BLUE[2]);
+  doc.setLineWidth(1.2);
+  doc.line(MARGIN, ruleY, PAGE_W - MARGIN, ruleY);
+
+  return ruleY + 16;
 }
 
 function writeParagraph(
@@ -268,17 +286,12 @@ function writeParagraph(
   return y + lines.length * lineHeight;
 }
 
-function writeClauses(
-  doc: jsPDF,
-  form: OfferLetterForm,
-  startY: number,
-): { y: number; needsNewPage: boolean } {
+function writeClauses(doc: jsPDF, form: OfferLetterForm, startY: number): number {
   let y = startY;
-  const clauses = offerLetterClauses(form);
-  for (const clause of clauses) {
-    if (y > PAGE_H - MARGIN - 28) {
+  for (const clause of offerLetterClauses(form)) {
+    if (y > PAGE_H - MARGIN - 36) {
       doc.addPage();
-      y = MARGIN;
+      y = drawBrandHeader(doc);
     }
     setFont(doc, "bold");
     doc.setFontSize(10.5);
@@ -288,80 +301,90 @@ function writeClauses(
     y = writeParagraph(doc, clause.body, MARGIN, y, CONTENT_W, 10, 13);
     y += 7;
   }
-  return { y, needsNewPage: y > PAGE_H - MARGIN - 40 };
+  return y;
+}
+
+// Cursive signature PNG (canvas) for embedding in jsPDF.
+function generateSignatureDataUri(): string | null {
+  if (typeof document === "undefined") return null;
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = 260;
+    canvas.height = 90;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.clearRect(0, 0, 260, 90);
+    ctx.font = 'italic 600 40px "Segoe Script", "Brush Script MT", "Snell Roundhand", cursive';
+    ctx.fillStyle = "#1e3a8a";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillText("Rahul", 10, 56);
+    ctx.strokeStyle = "#1e3a8a";
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(12, 66);
+    ctx.bezierCurveTo(70, 76, 150, 62, 235, 72);
+    ctx.stroke();
+    return canvas.toDataURL("image/png");
+  } catch {
+    return null;
+  }
+}
+
+function underlineText(doc: jsPDF, text: string, x: number, y: number) {
+  doc.text(text, x, y, { align: "center" });
+  const w = doc.getTextWidth(text);
+  doc.setDrawColor(INK[0], INK[1], INK[2]);
+  doc.setLineWidth(0.8);
+  doc.line(x - w / 2, y + 3, x + w / 2, y + 3);
 }
 
 export async function generateOfferLetterPdf(
   form: OfferLetterForm,
 ): Promise<{ fileName: string; base64: string }> {
-  const aspect = await loadLogoAspect();
-  const company = getCompanyProfile();
   const doc = new jsPDF({ unit: "pt", format: "a4", compress: true });
 
-  // ===== Header letterhead =====
-  const logoH = 34;
-  const logoW = logoH * aspect;
-  doc.addImage(LOGO_DATA_URI, "PNG", MARGIN, MARGIN, logoW, logoH);
+  // ===== Page 1: letterhead + top block =====
+  let y = drawBrandHeader(doc);
 
-  const companyName = company.companyName || "2020Technologies";
-  setFont(doc, "bold");
-  doc.setFontSize(15);
-  doc.setTextColor(INK[0], INK[1], INK[2]);
-  doc.text(companyName, MARGIN, MARGIN + 22);
-  setFont(doc, "normal");
-  doc.setFontSize(8.5);
-  doc.setTextColor(SLATE[0], SLATE[1], SLATE[2]);
-  doc.text(fullCompanyAddress(company), MARGIN, MARGIN + 32);
-  doc.setFontSize(8);
-  doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
-  doc.text(
-    [company.cin && `CIN: ${company.cin}`, company.pan && `PAN: ${company.pan}`]
-      .filter(Boolean)
-      .join("  |  "),
-    MARGIN,
-    MARGIN + 42,
-  );
-
-  // Title
-  let y = MARGIN + 70;
-  setFont(doc, "bold");
-  doc.setFontSize(17);
-  doc.setTextColor(INK[0], INK[1], INK[2]);
-  doc.text("OFFER LETTER", PAGE_W / 2, y, { align: "center" });
-  y += 14;
-  setFont(doc, "normal");
-  doc.setFontSize(9);
-  doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
-  doc.text(`Employee Code - ${form.employeeCode || "—"}`, PAGE_W / 2, y, { align: "center" });
-  y += 22;
-
-  doc.setDrawColor(BORDER[0], BORDER[1], BORDER[2]);
-  doc.setLineWidth(0.8);
-  doc.line(MARGIN, y, PAGE_W - MARGIN, y);
-  y += 24;
-
-  // Date (right) + salutation
+  // Date (right) + Sub line
   setFont(doc, "normal");
   doc.setFontSize(10);
   doc.setTextColor(SLATE[0], SLATE[1], SLATE[2]);
-  doc.text(`Date: ${form.offerDate || "—"}`, PAGE_W - MARGIN, y, { align: "right" });
-  y += 20;
+  doc.text(form.offerDate || "", PAGE_W - MARGIN, y, { align: "right" });
+  y += 18;
+  setFont(doc, "bold");
+  doc.setFontSize(11);
+  doc.setTextColor(INK[0], INK[1], INK[2]);
+  doc.text("Sub: Offer Letter", MARGIN, y);
+  y += 26;
 
+  // Centered bold underlined title
+  setFont(doc, "bold");
+  doc.setFontSize(18);
+  doc.setTextColor(INK[0], INK[1], INK[2]);
+  underlineText(doc, "OFFER LETTER", PAGE_W / 2, y);
+  y += 16;
+  setFont(doc, "normal");
+  doc.setFontSize(10);
+  doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+  doc.text(`Employee Code - ${form.employeeCode || "—"}`, PAGE_W / 2, y, { align: "center" });
+  y += 28;
+
+  // Addressee block
   setFont(doc, "normal");
   doc.setFontSize(11);
   doc.setTextColor(INK[0], INK[1], INK[2]);
-  doc.text(form.employeeName || "Candidate", MARGIN, y);
+  doc.text(`${form.employeeName || "Candidate"},`, MARGIN, y);
   y += 14;
   doc.text(form.location, MARGIN, y);
-  y += 20;
+  y += 22;
+  doc.text(`Dear ${form.salutation || firstNameOf(form.employeeName)},`, MARGIN, y);
+  y += 22;
 
-  y = writeParagraph(doc, `Dear ${form.salutation || firstNameOf(form.employeeName)},`, MARGIN, y, CONTENT_W, 11, 15, INK);
-  y += 6;
-
-  // Intro paragraph
+  // Intro paragraphs
   y = writeParagraph(
     doc,
-    `We are pleased to offer you the position of "${form.designation || "—"}" in Grade '${form.grade || "—"}' with ${form.clientName || "the Company"}, effective from ${form.doj || "the date communicated separately"}.`,
+    `We are pleased to offer you the position of "${designationLabel(form.designation)}" in Grade '${form.grade || "—"}' with ${form.clientName || "the Company"}, effective from ${form.doj || "the date communicated separately"}.`,
     MARGIN,
     y,
     CONTENT_W,
@@ -378,80 +401,90 @@ export async function generateOfferLetterPdf(
     10.5,
     15,
   );
-  y += 12;
+  y += 14;
 
-  // Clauses
-  const clauseResult = writeClauses(doc, form, y);
-  y = clauseResult.y;
+  y = writeClauses(doc, form, y);
 
   // ===== Acceptance page =====
   doc.addPage();
-  y = MARGIN + 20;
+  y = drawBrandHeader(doc) + 14;
   setFont(doc, "bold");
-  doc.setFontSize(14);
+  doc.setFontSize(15);
   doc.setTextColor(INK[0], INK[1], INK[2]);
   doc.text("ACCEPTANCE", PAGE_W / 2, y, { align: "center" });
-  y += 24;
+  y += 26;
 
   y = writeParagraph(
     doc,
-    `I, ${form.employeeName || "________________"}, have read, understood and accept the terms and conditions set out in this offer letter and Annexure-I. I confirm my acceptance of the offer of employment with ${form.clientName || "the Company"} as "${form.designation || "—"}" in Grade '${form.grade || "—"}' effective from ${form.doj || "—"}.`,
+    `I, ${form.employeeName || "________________"}, have read, understood and accept the terms and conditions set out in this offer letter and Annexure-I. I confirm my acceptance of the offer of employment with ${form.clientName || "the Company"} as "${designationLabel(form.designation)}" in Grade '${form.grade || "—"}' effective from ${form.doj || "—"}.`,
     MARGIN,
     y,
     CONTENT_W,
     10.5,
     16,
   );
-  y += 40;
+  y += 44;
 
   setFont(doc, "normal");
-  doc.setFontSize(10);
+  doc.setFontSize(10.5);
   doc.setTextColor(INK[0], INK[1], INK[2]);
   doc.text(`Employee Name : ${form.employeeName || ""}`, MARGIN, y);
-  y += 20;
+  y += 22;
   doc.text(`Employee Code : ${form.employeeCode || ""}`, MARGIN, y);
-  y += 20;
+  y += 22;
   doc.text("Signature : ______________________", MARGIN, y);
-  y += 20;
+  y += 22;
   doc.text("Date : ______________________", MARGIN, y);
-  y += 48;
+  y += 60;
 
-  // Signatory block
+  // Signatory block with signature graphic
+  setFont(doc, "bold");
+  doc.setFontSize(11);
+  doc.setTextColor(INK[0], INK[1], INK[2]);
+  doc.text(`For ${BRAND_NAME},`, MARGIN, y);
+  y += 16;
+
+  const sigDataUri = generateSignatureDataUri();
+  if (sigDataUri) {
+    doc.addImage(sigDataUri, "PNG", MARGIN, y, 130, 45);
+    y += 48;
+  } else {
+    y += 12;
+  }
   setFont(doc, "bold");
   doc.setFontSize(10.5);
-  doc.text("For " + companyName, MARGIN, y);
-  y += 14;
+  doc.setTextColor(INK[0], INK[1], INK[2]);
+  doc.text(SIGNATORY.name, MARGIN, y);
+  y += 13;
   setFont(doc, "normal");
-  doc.setFontSize(10);
+  doc.setFontSize(9.5);
   doc.setTextColor(SLATE[0], SLATE[1], SLATE[2]);
-  doc.text(`${form.signatoryName || "Rahul Nishad"}, ${form.signatoryTitle || "COO"}`, MARGIN, y);
+  doc.text(SIGNATORY.title, MARGIN, y);
 
   // ===== Annexure-I =====
   doc.addPage();
-  y = MARGIN + 16;
+  y = drawBrandHeader(doc) + 8;
   setFont(doc, "bold");
   doc.setFontSize(14);
   doc.setTextColor(INK[0], INK[1], INK[2]);
-  doc.text("ANNEXURE-I : COMPENSATION BREAK-UP", PAGE_W / 2, y, { align: "center" });
+  doc.text("Annexure -I : Compensation Break-up", PAGE_W / 2, y, { align: "center" });
   y += 24;
 
   const metaLines: [string, string][] = [
     ["Employee Name", form.employeeName || "—"],
     ["Grade", form.grade || "—"],
-    ["Designation", form.designation || "—"],
-    ["Monthly CTC", `INR. ${formatMonthlyCtc(form.monthlyCtc)}/-`],
-    ["PF Mode", form.pfMode === "with" ? "With PF" : "Without PF"],
+    ["Designation", designationLabel(form.designation)],
   ];
   setFont(doc, "normal");
   doc.setFontSize(10);
   for (const [label, value] of metaLines) {
     doc.setTextColor(INK[0], INK[1], INK[2]);
-    doc.text(`${label}: `, MARGIN, y);
+    doc.text(`${label} : `, MARGIN, y);
     doc.setTextColor(SLATE[0], SLATE[1], SLATE[2]);
     doc.text(value, MARGIN + 110, y);
     y += 16;
   }
-  y += 10;
+  y += 12;
 
   // Table
   const tableX = MARGIN;
@@ -459,8 +492,8 @@ export async function generateOfferLetterPdf(
   const colHeadW = tableW * 0.5;
   const colNumW = tableW * 0.25;
   const headerH = 24;
-  const rowH = 22;
-  const rows = form.annexure.length ? form.annexure : computeAnnexure(form.monthlyCtc, form.pfMode);
+  const rowH = 24;
+  const rows = visibleAnnexureRows(form);
 
   doc.setFillColor(HEADER_BG[0], HEADER_BG[1], HEADER_BG[2]);
   doc.rect(tableX, y, tableW, headerH, "F");
@@ -486,10 +519,10 @@ export async function generateOfferLetterPdf(
     setFont(doc, "normal");
     doc.setFontSize(9);
     doc.setTextColor(SLATE[0], SLATE[1], SLATE[2]);
-    doc.text(r.head, tableX + 10, ty + 15);
+    doc.text(r.head, tableX + 10, ty + 16);
     doc.setTextColor(INK[0], INK[1], INK[2]);
-    doc.text((Number(r.monthly) || 0).toLocaleString("en-IN"), tableX + colHeadW + colNumW - 10, ty + 15, { align: "right" });
-    doc.text((Number(r.annual) || 0).toLocaleString("en-IN"), tableX + tableW - 10, ty + 15, { align: "right" });
+    doc.text((Number(r.monthly) || 0).toLocaleString("en-IN"), tableX + colHeadW + colNumW - 10, ty + 16, { align: "right" });
+    doc.text((Number(r.annual) || 0).toLocaleString("en-IN"), tableX + tableW - 10, ty + 16, { align: "right" });
     ty += rowH;
   }
 
@@ -502,40 +535,30 @@ export async function generateOfferLetterPdf(
   setFont(doc, "bold");
   doc.setFontSize(9.5);
   doc.setTextColor(INK[0], INK[1], INK[2]);
-  doc.text("Gross (In Hand)", tableX + 10, ty + 15);
-  doc.text(gross.toLocaleString("en-IN"), tableX + colHeadW + colNumW - 10, ty + 15, { align: "right" });
-  doc.text((gross * 12).toLocaleString("en-IN"), tableX + tableW - 10, ty + 15, { align: "right" });
+  doc.text("Gross (In Hand)", tableX + 10, ty + 17);
+  doc.text(gross.toLocaleString("en-IN"), tableX + colHeadW + colNumW - 10, ty + 17, { align: "right" });
+  doc.text((gross * 12).toLocaleString("en-IN"), tableX + tableW - 10, ty + 17, { align: "right" });
+  ty += rowH + 30;
 
-  ty += rowH + 26;
-  writeParagraph(
-    doc,
-    "Note: Statutory deductions (PF, ESIC, PT, TDS) are deducted as applicable under law. Employer PF is an employer contribution shown for statutory transparency.",
-    MARGIN,
-    ty,
-    CONTENT_W,
-    8.5,
-    11,
-    MUTED,
-  );
-
-  // ===== Documents to be submitted =====
-  doc.addPage();
-  y = MARGIN + 16;
+  // Documents to be submitted
   setFont(doc, "bold");
-  doc.setFontSize(14);
+  doc.setFontSize(11);
   doc.setTextColor(INK[0], INK[1], INK[2]);
-  doc.text("DOCUMENTS TO BE SUBMITTED AT THE TIME OF JOINING", PAGE_W / 2, y, { align: "center" });
-  y += 26;
+  doc.text("Documents to be submitted at the time of joining:", MARGIN, ty);
+  ty += 20;
 
   setFont(doc, "normal");
   doc.setFontSize(10);
-  for (let i = 0; i < JOINING_DOCUMENTS.length; i++) {
+  JOINING_DOCUMENTS.forEach((d, i) => {
     doc.setTextColor(INK[0], INK[1], INK[2]);
-    doc.text(`${i + 1}.`, MARGIN, y);
-    doc.setTextColor(SLATE[0], SLATE[1], SLATE[2]);
-    y = writeParagraph(doc, JOINING_DOCUMENTS[i], MARGIN + 24, y, CONTENT_W - 24, 10, 14);
-    y += 4;
-  }
+    doc.text(`${i + 1}. ${d.title}`, MARGIN + 10, ty);
+    ty += 16;
+    if (d.detail) {
+      doc.setTextColor(SLATE[0], SLATE[1], SLATE[2]);
+      doc.text(`   ${d.detail}`, MARGIN + 24, ty);
+      ty += 16;
+    }
+  });
 
   const dataUri = doc.output("datauristring") as unknown as string;
   const base64 = dataUri.split(",")[1] ?? "";
@@ -545,7 +568,6 @@ export async function generateOfferLetterPdf(
 
 export async function downloadOfferLetterPdf(form: OfferLetterForm): Promise<void> {
   const { fileName, base64 } = await generateOfferLetterPdf(form);
-  // base64 → blob → download
   const byteChars = atob(base64);
   const bytes = new Uint8Array(byteChars.length);
   for (let i = 0; i < byteChars.length; i++) bytes[i] = byteChars.charCodeAt(i);

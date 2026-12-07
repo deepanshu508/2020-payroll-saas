@@ -3,7 +3,7 @@
 import * as React from "react";
 import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import { Download, Save, FileText, Loader2 } from "lucide-react";
+import { Download, Save, Loader2 } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -19,7 +19,6 @@ import {
 import { apiFetch } from "@/lib/api";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
-import { getCompanyProfile, fullCompanyAddress } from "@/lib/company";
 import {
   type OfferLetterForm,
   type AnnexureRow,
@@ -31,6 +30,10 @@ import {
   offerLetterClauses,
   JOINING_DOCUMENTS,
   PF_HEADS,
+  visibleAnnexureRows,
+  SIGNATORY,
+  BRAND_NAME,
+  designationLabel,
   downloadOfferLetterPdf,
 } from "@/lib/offer-letter";
 import { istToday } from "@/lib/ist";
@@ -167,12 +170,18 @@ function OfferLetterGenerator() {
 
   const handleAnnexureMonthly = (head: string, value: string) => {
     const monthly = Math.max(0, Number(value) || 0);
-    setForm((f) => ({
-      ...f,
-      annexure: f.annexure.map((r) =>
+    setForm((f) => {
+      const annexure = f.annexure.map((r) =>
         r.head === head ? { ...r, monthly, annual: monthly * 12 } : r
-      ),
-    }));
+      );
+      const newGross = annexureGross(annexure);
+      const outOfSync = f.monthlyCtc === 0 || Math.abs(f.monthlyCtc - newGross) > 0.5;
+      return {
+        ...f,
+        annexure,
+        monthlyCtc: outOfSync ? newGross : f.monthlyCtc,
+      };
+    });
   };
 
   const buildPayload = (): OfferLetterForm => ({
@@ -222,7 +231,6 @@ function OfferLetterGenerator() {
   };
 
   const payload = buildPayload();
-  const company = getCompanyProfile();
   const gross = annexureGross(form.annexure);
 
   return (
@@ -318,14 +326,6 @@ function OfferLetterGenerator() {
               <div className="rounded-md bg-[#F8FAFC] px-3 py-2 text-[12px] text-muted-foreground">
                 {form.monthlyCtc > 0 ? ctcInWords(form.monthlyCtc) : "Enter CTC to see amount in words"}
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <GridField label="Signatory Name">
-                  <Input value={form.signatoryName} onChange={(e) => set("signatoryName", e.target.value)} />
-                </GridField>
-                <GridField label="Signatory Title">
-                  <Input value={form.signatoryTitle} onChange={(e) => set("signatoryTitle", e.target.value)} />
-                </GridField>
-              </div>
             </CardContent>
           </Card>
 
@@ -398,7 +398,7 @@ function OfferLetterGenerator() {
             </span>
           </div>
           <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
-            <PreviewDocument payload={payload} companyName={company.companyName || "2020Technologies"} address={fullCompanyAddress(company)} />
+            <PreviewDocument payload={payload} />
           </div>
         </div>
       </div>
@@ -415,49 +415,38 @@ function GridField({ label, children }: { label: string; children: React.ReactNo
   );
 }
 
-function PreviewDocument({
-  payload,
-  companyName,
-  address,
-}: {
-  payload: OfferLetterForm;
-  companyName: string;
-  address: string;
-}) {
+function PreviewDocument({ payload }: { payload: OfferLetterForm }) {
   const clauses = offerLetterClauses(payload);
+  const rows = visibleAnnexureRows(payload);
+  const gross = annexureGross(rows);
   return (
     <div className="font-serif text-[13px] leading-relaxed text-[#1f2937]">
-      {/* Header */}
-      <div className="border-b border-slate-200 px-8 py-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <div className="text-[18px] font-bold tracking-tight text-[#0F172A]">{companyName}</div>
-            <div className="mt-0.5 max-w-[420px] text-[11px] text-muted-foreground">{address}</div>
-          </div>
-          <div className="text-right text-[11px] text-muted-foreground">
-            <FileText className="ml-auto mb-1 h-4 w-4" strokeWidth={1.5} />
-            Ref: OFFER LETTER
-          </div>
+      {/* Letterhead */}
+      <div className="border-b border-slate-200 px-8 pt-6 pb-5">
+        <div className="flex items-start justify-between">
+          <img src="/2020-logo.png" alt="2020Technologies" className="h-[44px] w-auto" />
+          <div className="text-right text-[11px] italic text-muted-foreground">Private &amp; Confidential</div>
+        </div>
+        <div className="mt-5 flex items-start justify-between">
+          <div className="text-[13px] font-semibold">Sub: Offer Letter</div>
+          <div className="text-[12px] text-muted-foreground">{payload.offerDate || "—"}</div>
         </div>
         <div className="mt-6 text-center">
-          <div className="text-[20px] font-bold tracking-wide text-[#0F172A]">OFFER LETTER</div>
-          <div className="mt-1 text-[12px] text-muted-foreground">Employee Code - {payload.employeeCode || "—"}</div>
+          <div className="text-[22px] font-bold tracking-wide text-[#0F172A] underline underline-offset-4">OFFER LETTER</div>
+          <div className="mt-1.5 text-[12px] text-muted-foreground">Employee Code - {payload.employeeCode || "—"}</div>
         </div>
       </div>
 
       <div className="space-y-4 px-8 py-6">
-        <div className="flex items-start justify-between">
-          <div>
-            <div>{payload.employeeName || "Candidate"}</div>
-            <div>{payload.location}</div>
-          </div>
-          <div className="text-[12px] text-muted-foreground">Date: {payload.offerDate || "—"}</div>
+        <div>
+          <div>{payload.employeeName || "Candidate"},</div>
+          <div>{payload.location}</div>
         </div>
 
         <p>Dear {payload.salutation || "Candidate"},</p>
 
         <p>
-          We are pleased to offer you the position of <strong>“{payload.designation || "—"}”</strong> in Grade{' '}
+          We are pleased to offer you the position of <strong>“{designationLabel(payload.designation)}”</strong> in Grade{' '}
           <strong>‘{payload.grade || "—"}’</strong> with {payload.clientName || "the Company"}, effective from{' '}
           {payload.doj || "the date communicated separately"}.
         </p>
@@ -477,7 +466,7 @@ function PreviewDocument({
           <p className="font-bold">ACCEPTANCE</p>
           <p className="text-[#374151]">
             I, {payload.employeeName || "________________"}, confirm my acceptance of the offer of employment with{' '}
-            {payload.clientName || "the Company"} as “{payload.designation || "—"}” in Grade ‘{payload.grade || "—"}’
+            {payload.clientName || "the Company"} as “{designationLabel(payload.designation)}” in Grade ‘{payload.grade || "—"}’
             effective from {payload.doj || "—"}.
           </p>
         </div>
@@ -488,28 +477,29 @@ function PreviewDocument({
           <div className="mt-1">Signature : ______________________</div>
         </div>
 
-        <div className="mt-6 border-t border-slate-100 pt-4 text-[12px]">
-          <div className="font-bold">For {companyName}</div>
-          <div className="mt-1 text-muted-foreground">
-            {payload.signatoryName || "Rahul Nishad"}, {payload.signatoryTitle || "COO"}
-          </div>
+        {/* Signatory block */}
+        <div className="mt-8 border-t border-slate-100 pt-4">
+          <div className="font-bold">For {BRAND_NAME},</div>
+          <SignatureGraphic />
+          <div className="font-bold">{SIGNATORY.name}</div>
+          <div className="text-[12px] text-muted-foreground">{SIGNATORY.title}</div>
         </div>
 
         {/* Annexure-I */}
         <div className="mt-8">
-          <div className="text-center font-bold">ANNEXURE-I : COMPENSATION BREAK-UP</div>
+          <div className="text-center font-bold">Annexure -I : Compensation Break-up</div>
           <div className="mt-3 text-[12px]">
             <div>Employee Name : {payload.employeeName || "—"}</div>
-            <div>Grade : {payload.grade || "—"} &nbsp;&nbsp; Designation : {payload.designation || "—"}</div>
-            <div>Monthly CTC : INR. {formatMonthlyCtc(payload.monthlyCtc)}/-</div>
+            <div>Grade : {payload.grade || "—"}</div>
+            <div>Designation : {designationLabel(payload.designation)}</div>
           </div>
           <div className="mt-4 overflow-hidden rounded-md border border-slate-200">
             <div className="grid grid-cols-[1fr_100px_100px] bg-[#F8FAFC] px-3 py-1.5 text-[11px] font-medium text-muted-foreground">
               <span>Salary Head</span>
-              <span className="text-right">Monthly</span>
-              <span className="text-right">Annual</span>
+              <span className="text-right">Monthly Salary</span>
+              <span className="text-right">Annual Salary</span>
             </div>
-            {payload.annexure.map((r) => (
+            {rows.map((r) => (
               <div key={r.head} className="grid grid-cols-[1fr_100px_100px] border-t border-slate-100 px-3 py-1 text-[12px]">
                 <span>{r.head}</span>
                 <span className="text-right tabular-nums">{(r.monthly || 0).toLocaleString("en-IN")}</span>
@@ -518,22 +508,44 @@ function PreviewDocument({
             ))}
             <div className="grid grid-cols-[1fr_100px_100px] border-t border-slate-200 bg-[#F8FAFC] px-3 py-1.5 text-[12px] font-semibold">
               <span>Gross (In Hand)</span>
-              <span className="text-right tabular-nums">{annexureGross(payload.annexure).toLocaleString("en-IN")}</span>
-              <span className="text-right tabular-nums">{(annexureGross(payload.annexure) * 12).toLocaleString("en-IN")}</span>
+              <span className="text-right tabular-nums">{gross.toLocaleString("en-IN")}</span>
+              <span className="text-right tabular-nums">{(gross * 12).toLocaleString("en-IN")}</span>
             </div>
           </div>
         </div>
 
         {/* Documents */}
         <div className="mt-8">
-          <div className="font-bold">DOCUMENTS TO BE SUBMITTED AT THE TIME OF JOINING</div>
-          <ol className="mt-2 list-decimal space-y-1 pl-5 text-[12px] text-[#374151]">
-            {JOINING_DOCUMENTS.map((d) => (
-              <li key={d}>{d}</li>
+          <div className="font-bold">Documents to be submitted at the time of joining:</div>
+          <div className="mt-2 space-y-1 text-[12px] text-[#374151]">
+            {JOINING_DOCUMENTS.map((d, i) => (
+              <div key={d.title}>
+                <div>{i + 1}. {d.title}</div>
+                {d.detail && <div className="pl-4 text-muted-foreground">{d.detail}</div>}
+              </div>
             ))}
-          </ol>
+          </div>
         </div>
       </div>
     </div>
+  );
+}
+
+function SignatureGraphic() {
+  return (
+    <svg width="150" height="54" viewBox="0 0 150 54" aria-label="Rahul Nishad signature">
+      <text
+        x="4"
+        y="40"
+        fontFamily='"Segoe Script", "Brush Script MT", "Snell Roundhand", cursive'
+        fontStyle="italic"
+        fontWeight="600"
+        fontSize="34"
+        fill="#1E3A8A"
+      >
+        Rahul
+      </text>
+      <path d="M4 46 C 38 52, 86 44, 146 50" fill="none" stroke="#1E3A8A" strokeWidth="1.5" />
+    </svg>
   );
 }
