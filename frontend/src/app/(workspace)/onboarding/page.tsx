@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import * as XLSX from "xlsx";
+import Link from "next/link";
 import {
   Upload,
   Download,
@@ -394,7 +395,18 @@ export default function OnboardingPage() {
 
   return (
     <div>
-      <PageHeader title="Onboarding" description="Hire-to-Pay — smart upload or single employee onboarding" />
+      <PageHeader
+        title="Onboarding"
+        description="Hire-to-Pay — smart upload or single employee onboarding"
+        actions={
+          <Link href="/offer-letter">
+            <Button variant="outline">
+              <FileText className="h-4 w-4" strokeWidth={1.5} />
+              Generate Offer Letter
+            </Button>
+          </Link>
+        }
+      />
 
       {/* Step header */}
       <div className="mb-5 flex items-center gap-3">

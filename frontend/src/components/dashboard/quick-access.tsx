@@ -11,6 +11,7 @@ import {
   Receipt,
   Upload,
   Clock,
+  ScrollText,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -20,6 +21,7 @@ const ACTIONS = [
   { label: "Process Payroll", href: "/payroll", icon: PlayCircle },
   { label: "Add Employee", href: "/people", icon: UserPlus },
   { label: "Generate Payslips", href: "/payroll", icon: FileText },
+  { label: "Generate Offer Letter", href: "/offer-letter", icon: ScrollText },
   { label: "PF/ESIC Challans", href: "/statutory", icon: Landmark },
   { label: "Expense Claims", href: "/expenses", icon: Receipt },
   { label: "Import CSV", href: "/people", icon: Upload },

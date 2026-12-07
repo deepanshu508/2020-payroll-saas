@@ -12,7 +12,7 @@ import {
   getSortedRowModel,
   useReactTable,
 } from "@tanstack/react-table";
-import { Search, Plus, Upload, ChevronDown, ChevronUp, ChevronsUpDown, Pencil, Trash2, Loader2 } from "lucide-react";
+import { Search, Plus, Upload, ChevronDown, ChevronUp, ChevronsUpDown, Pencil, Trash2, Loader2, FileText } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -222,6 +222,18 @@ export default function PeoplePage() {
         cell: ({ row }) => (
           <div className="flex justify-end gap-1">
             <Button
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7 text-[#2563EB] hover:bg-[#EFF6FF]"
+              title="Generate Offer Letter"
+              onClick={(e) => {
+                e.stopPropagation();
+                router.push(`/offer-letter?employeeId=${row.original.id}`);
+              }}
+            >
+              <FileText className="h-3.5 w-3.5" strokeWidth={1.5} />
+            </Button>
+            <Button
               variant="outline"
               size="sm"
               className="h-7"
@@ -323,6 +335,10 @@ export default function PeoplePage() {
         description={`${data.length} employees across ${new Set(data.map((e) => e.department)).size} departments`}
         actions={
           <>
+            <Button variant="outline" onClick={() => router.push("/offer-letter")}>
+              <FileText className="h-4 w-4" strokeWidth={1.5} />
+              Generate Offer Letter
+            </Button>
             <Button variant="outline" onClick={() => setImportOpen(true)}>
               <Upload className="h-4 w-4" strokeWidth={1.5} />
               Import CSV

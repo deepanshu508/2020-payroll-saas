@@ -17,6 +17,7 @@ import leaveRouter from "./routes/leave";
 import statutoryRouter from "./routes/statutory";
 import expensesRouter from "./routes/expenses";
 import auditLogsRouter from "./routes/audit-logs";
+import offerLettersRouter from "./routes/offer-letters";
 
 export function createApp() {
   const app = express();
@@ -46,6 +47,7 @@ export function createApp() {
   app.use("/api/statutory", statutoryRouter);
   app.use("/api/expenses", expensesRouter);
   app.use("/api/audit-logs", auditLogsRouter);
+  app.use("/api/offer-letters", offerLettersRouter);
 
   // 404
   app.use((_req, res) => {

@@ -1,0 +1,539 @@
+"use client";
+
+import * as React from "react";
+import { Suspense } from "react";
+import { useSearchParams } from "next/navigation";
+import { Download, Save, FileText, Loader2 } from "lucide-react";
+import { PageHeader } from "@/components/ui/page-header";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { apiFetch } from "@/lib/api";
+import { toast } from "@/lib/toast";
+import { cn } from "@/lib/utils";
+import { getCompanyProfile, fullCompanyAddress } from "@/lib/company";
+import {
+  type OfferLetterForm,
+  type AnnexureRow,
+  defaultForm,
+  computeAnnexure,
+  annexureGross,
+  ctcInWords,
+  formatMonthlyCtc,
+  offerLetterClauses,
+  JOINING_DOCUMENTS,
+  PF_HEADS,
+  downloadOfferLetterPdf,
+} from "@/lib/offer-letter";
+import { istToday } from "@/lib/ist";
+
+export default function OfferLetterPage() {
+  return (
+    <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">Loading…</div>}>
+      <OfferLetterGenerator />
+    </Suspense>
+  );
+}
+
+function toDotDate(iso?: string): string {
+  if (!iso) return "";
+  const [y, m, d] = iso.split("-");
+  if (!y || !m || !d) return iso;
+  return `${d}.${m}.${y}`;
+}
+
+interface PageState {
+  employeeId: string | null;
+  employeeCode: string;
+  employeeName: string;
+  salutation: string;
+  location: string;
+  offerDate: string; // YYYY-MM-DD
+  doj: string; // YYYY-MM-DD
+  clientName: string;
+  designation: string;
+  grade: string;
+  monthlyCtc: number;
+  pfMode: "with" | "without";
+  signatoryName: string;
+  signatoryTitle: string;
+  annexure: AnnexureRow[];
+}
+
+function OfferLetterGenerator() {
+  const searchParams = useSearchParams();
+  const employeeIdParam = searchParams.get("employeeId");
+
+  const [form, setForm] = React.useState<PageState>(() => ({
+    ...defaultForm(),
+    offerDate: istToday(),
+    doj: "",
+    annexure: computeAnnexure(0, "with"),
+  }));
+  const [employees, setEmployees] = React.useState<any[]>([]);
+  const [salutationTouched, setSalutationTouched] = React.useState(false);
+  const [downloading, setDownloading] = React.useState(false);
+  const [saving, setSaving] = React.useState(false);
+
+  const set = <K extends keyof PageState>(key: K, value: PageState[K]) =>
+    setForm((f) => ({ ...f, [key]: value }));
+
+  // Load employee list for the pre-fill dropdown.
+  React.useEffect(() => {
+    let mounted = true;
+    apiFetch<{ data: any[] }>("/api/employees?status=Active")
+      .then((res) => {
+        if (mounted) setEmployees(res.data ?? []);
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  // Pre-fill from ?employeeId= query param (per-row "Offer Letter" action).
+  React.useEffect(() => {
+    if (!employeeIdParam) return;
+    let mounted = true;
+    apiFetch<{ data: any }>(`/api/employees/${employeeIdParam}`)
+      .then((res) => {
+        if (!mounted || !res.data) return;
+        applyEmployee(res.data);
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [employeeIdParam]);
+
+  const applyEmployee = (e: any) => {
+    const annual = e.salary?.annualCTC ?? e.annualCtc ?? 0;
+    const monthly = annual > 0 ? Math.round(annual / 12) : 0;
+    const name = `${e.firstName ?? ""} ${e.lastName ?? ""}`.trim();
+    setForm((f) => ({
+      ...f,
+      employeeId: e.id,
+      employeeCode: e.employeeCode ?? "",
+      employeeName: name,
+      salutation: (e.firstName ?? "").trim() || name.split(" ")[0] || "",
+      location: e.location ? `${e.location}.` : f.location,
+      doj: e.dateOfJoining?.slice(0, 10) ?? "",
+      designation: e.designation ?? "",
+      monthlyCtc: monthly,
+      annexure: computeAnnexure(monthly, f.pfMode),
+    }));
+    setSalutationTouched(false);
+  };
+
+  const handleEmployeeSelect = (id: string) => {
+    const emp = employees.find((e) => e.id === id);
+    if (emp) applyEmployee(emp);
+  };
+
+  const handleNameChange = (value: string) => {
+    set("employeeName", value);
+    if (!salutationTouched) {
+      set("salutation", value.trim().split(/\s+/)[0] || "");
+    }
+  };
+
+  const handleCtcChange = (value: string) => {
+    const ctc = Math.max(0, Number(value) || 0);
+    setForm((f) => ({ ...f, monthlyCtc: ctc, annexure: computeAnnexure(ctc, f.pfMode) }));
+  };
+
+  const handlePfToggle = (mode: "with" | "without") => {
+    setForm((f) => ({
+      ...f,
+      pfMode: mode,
+      annexure: f.annexure.map((r) => {
+        if (PF_HEADS.includes(r.head as any)) {
+          const monthly = mode === "with" ? 1875 : 0;
+          return { ...r, monthly, annual: monthly * 12 };
+        }
+        return r;
+      }),
+    }));
+  };
+
+  const handleAnnexureMonthly = (head: string, value: string) => {
+    const monthly = Math.max(0, Number(value) || 0);
+    setForm((f) => ({
+      ...f,
+      annexure: f.annexure.map((r) =>
+        r.head === head ? { ...r, monthly, annual: monthly * 12 } : r
+      ),
+    }));
+  };
+
+  const buildPayload = (): OfferLetterForm => ({
+    employeeId: form.employeeId,
+    employeeCode: form.employeeCode,
+    employeeName: form.employeeName,
+    salutation: form.salutation,
+    location: form.location,
+    offerDate: toDotDate(form.offerDate),
+    doj: toDotDate(form.doj),
+    clientName: form.clientName,
+    designation: form.designation,
+    grade: form.grade,
+    monthlyCtc: form.monthlyCtc,
+    pfMode: form.pfMode,
+    signatoryName: form.signatoryName,
+    signatoryTitle: form.signatoryTitle,
+    annexure: form.annexure,
+  });
+
+  const handleDownload = async () => {
+    setDownloading(true);
+    try {
+      await downloadOfferLetterPdf(buildPayload());
+      toast("Offer letter PDF downloaded");
+    } catch (e: any) {
+      toast(e?.message ?? "PDF generation failed", "error");
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      const payload = buildPayload();
+      await apiFetch("/api/offer-letters/generate-pdf", {
+        method: "POST",
+        body: JSON.stringify({ ...payload, ctcInWords: ctcInWords(form.monthlyCtc) }),
+      });
+      toast("Offer letter saved to record");
+    } catch (e: any) {
+      toast(e?.message ?? "Save failed", "error");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const payload = buildPayload();
+  const company = getCompanyProfile();
+  const gross = annexureGross(form.annexure);
+
+  return (
+    <div>
+      <PageHeader
+        title="Generate Offer Letter"
+        description="Draft, preview and download a 2020Technologies offer letter with Annexure-I"
+        actions={
+          <>
+            <Button variant="outline" onClick={handleSave} disabled={saving}>
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} /> : <Save className="h-4 w-4" strokeWidth={1.5} />}
+              Save to Record
+            </Button>
+            <Button onClick={handleDownload} disabled={downloading}>
+              {downloading ? <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} /> : <Download className="h-4 w-4" strokeWidth={1.5} />}
+              Download Offer Letter PDF
+            </Button>
+          </>
+        }
+      />
+
+      <div className="grid gap-4 xl:grid-cols-[420px_1fr]">
+        {/* ============ Form ============ */}
+        <div className="space-y-4">
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-[13px]">Candidate Details</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="space-y-1.5">
+                <Label>Select Existing Employee (optional)</Label>
+                <Select value={form.employeeId ?? ""} onValueChange={handleEmployeeSelect}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Choose an employee to pre-fill…" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {employees.map((e) => (
+                      <SelectItem key={e.id} value={e.id}>
+                        {e.employeeCode} · {e.firstName} {e.lastName}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <GridField label="Employee Code">
+                <Input value={form.employeeCode} onChange={(e) => set("employeeCode", e.target.value)} placeholder="0099" />
+              </GridField>
+              <GridField label="Employee Name">
+                <Input value={form.employeeName} onChange={(e) => handleNameChange(e.target.value)} placeholder="Saloni Chauhan" />
+              </GridField>
+              <GridField label='Salutation Name ("Dear ___")'>
+                <Input
+                  value={form.salutation}
+                  onChange={(e) => {
+                    setSalutationTouched(true);
+                    set("salutation", e.target.value);
+                  }}
+                  placeholder="Saloni"
+                />
+              </GridField>
+              <GridField label="Location / City">
+                <Input value={form.location} onChange={(e) => set("location", e.target.value)} />
+              </GridField>
+              <div className="grid grid-cols-2 gap-3">
+                <GridField label="Offer Date">
+                  <Input type="date" value={form.offerDate} onChange={(e) => e.target.value && set("offerDate", e.target.value)} />
+                </GridField>
+                <GridField label="Date of Joining (DOJ)">
+                  <Input type="date" value={form.doj} onChange={(e) => set("doj", e.target.value)} />
+                </GridField>
+              </div>
+              <GridField label="Client Company Name">
+                <Input value={form.clientName} onChange={(e) => set("clientName", e.target.value)} />
+              </GridField>
+              <div className="grid grid-cols-2 gap-3">
+                <GridField label="Designation">
+                  <Input value={form.designation} onChange={(e) => set("designation", e.target.value)} placeholder="Customer Support" />
+                </GridField>
+                <GridField label="Grade">
+                  <Input value={form.grade} onChange={(e) => set("grade", e.target.value)} />
+                </GridField>
+              </div>
+              <GridField label="Monthly CTC (INR)">
+                <Input
+                  type="number"
+                  min={0}
+                  value={form.monthlyCtc || ""}
+                  onChange={(e) => handleCtcChange(e.target.value)}
+                  placeholder="20000"
+                />
+              </GridField>
+              <div className="rounded-md bg-[#F8FAFC] px-3 py-2 text-[12px] text-muted-foreground">
+                {form.monthlyCtc > 0 ? ctcInWords(form.monthlyCtc) : "Enter CTC to see amount in words"}
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <GridField label="Signatory Name">
+                  <Input value={form.signatoryName} onChange={(e) => set("signatoryName", e.target.value)} />
+                </GridField>
+                <GridField label="Signatory Title">
+                  <Input value={form.signatoryTitle} onChange={(e) => set("signatoryTitle", e.target.value)} />
+                </GridField>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* PF toggle + Annexure */}
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-[13px]">Annexure-I · Compensation Break-up</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="inline-flex w-full items-center rounded-lg bg-[#F1F5F9] p-1">
+                <button
+                  onClick={() => handlePfToggle("with")}
+                  className={cn(
+                    "flex-1 rounded-md px-3 py-1.5 text-[12px] font-medium transition-colors",
+                    form.pfMode === "with" ? "bg-white text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  With PF (Default)
+                </button>
+                <button
+                  onClick={() => handlePfToggle("without")}
+                  className={cn(
+                    "flex-1 rounded-md px-3 py-1.5 text-[12px] font-medium transition-colors",
+                    form.pfMode === "without" ? "bg-white text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  Without PF
+                </button>
+              </div>
+
+              <div className="overflow-hidden rounded-md border border-slate-200">
+                <div className="grid grid-cols-[1fr_88px_88px] bg-[#F8FAFC] px-3 py-1.5 text-[11px] font-medium text-muted-foreground">
+                  <span>Salary Head</span>
+                  <span className="text-right">Monthly</span>
+                  <span className="text-right">Annual</span>
+                </div>
+                {form.annexure.map((r) => (
+                  <div key={r.head} className="grid grid-cols-[1fr_88px_88px] items-center border-t border-slate-100 px-3 py-1.5">
+                    <span className="text-[12px] text-foreground">{r.head}</span>
+                    <input
+                      type="number"
+                      min={0}
+                      value={r.monthly || ""}
+                      onChange={(e) => handleAnnexureMonthly(r.head, e.target.value)}
+                      className="h-7 w-[80px] rounded-md border border-slate-200 px-1.5 text-right text-[12px] tabular-nums focus:outline-none focus:ring-1 focus:ring-ring"
+                    />
+                    <span className="text-right text-[12px] tabular-nums text-muted-foreground">
+                      {(r.annual || 0).toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                ))}
+                <div className="grid grid-cols-[1fr_88px_88px] items-center border-t border-slate-200 bg-[#F8FAFC] px-3 py-2">
+                  <span className="text-[12px] font-semibold text-foreground">Gross (In Hand)</span>
+                  <span className="text-right text-[13px] font-semibold tabular-nums">{gross.toLocaleString("en-IN")}</span>
+                  <span className="text-right text-[13px] font-semibold tabular-nums">{(gross * 12).toLocaleString("en-IN")}</span>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* ============ Live preview ============ */}
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Live Document Preview
+            </span>
+            <span className="text-[11px] text-muted-foreground">
+              {payload.offerDate || "—"} · {form.monthlyCtc > 0 ? `CTC ${formatMonthlyCtc(form.monthlyCtc)}/-` : ""}
+            </span>
+          </div>
+          <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+            <PreviewDocument payload={payload} companyName={company.companyName || "2020Technologies"} address={fullCompanyAddress(company)} />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function GridField({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="space-y-1.5">
+      <Label>{label}</Label>
+      {children}
+    </div>
+  );
+}
+
+function PreviewDocument({
+  payload,
+  companyName,
+  address,
+}: {
+  payload: OfferLetterForm;
+  companyName: string;
+  address: string;
+}) {
+  const clauses = offerLetterClauses(payload);
+  return (
+    <div className="font-serif text-[13px] leading-relaxed text-[#1f2937]">
+      {/* Header */}
+      <div className="border-b border-slate-200 px-8 py-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <div className="text-[18px] font-bold tracking-tight text-[#0F172A]">{companyName}</div>
+            <div className="mt-0.5 max-w-[420px] text-[11px] text-muted-foreground">{address}</div>
+          </div>
+          <div className="text-right text-[11px] text-muted-foreground">
+            <FileText className="ml-auto mb-1 h-4 w-4" strokeWidth={1.5} />
+            Ref: OFFER LETTER
+          </div>
+        </div>
+        <div className="mt-6 text-center">
+          <div className="text-[20px] font-bold tracking-wide text-[#0F172A]">OFFER LETTER</div>
+          <div className="mt-1 text-[12px] text-muted-foreground">Employee Code - {payload.employeeCode || "—"}</div>
+        </div>
+      </div>
+
+      <div className="space-y-4 px-8 py-6">
+        <div className="flex items-start justify-between">
+          <div>
+            <div>{payload.employeeName || "Candidate"}</div>
+            <div>{payload.location}</div>
+          </div>
+          <div className="text-[12px] text-muted-foreground">Date: {payload.offerDate || "—"}</div>
+        </div>
+
+        <p>Dear {payload.salutation || "Candidate"},</p>
+
+        <p>
+          We are pleased to offer you the position of <strong>“{payload.designation || "—"}”</strong> in Grade{' '}
+          <strong>‘{payload.grade || "—"}’</strong> with {payload.clientName || "the Company"}, effective from{' '}
+          {payload.doj || "the date communicated separately"}.
+        </p>
+        <p>
+          Your Monthly CTC is <strong>INR. {formatMonthlyCtc(payload.monthlyCtc)}/-</strong> ({ctcInWords(payload.monthlyCtc)}).
+          Your initial posting will be at {payload.location}.
+        </p>
+
+        {clauses.map((c) => (
+          <div key={c.title}>
+            <p className="font-bold">{c.title}</p>
+            <p className="text-[#374151]">{c.body}</p>
+          </div>
+        ))}
+
+        <div className="pt-2">
+          <p className="font-bold">ACCEPTANCE</p>
+          <p className="text-[#374151]">
+            I, {payload.employeeName || "________________"}, confirm my acceptance of the offer of employment with{' '}
+            {payload.clientName || "the Company"} as “{payload.designation || "—"}” in Grade ‘{payload.grade || "—"}’
+            effective from {payload.doj || "—"}.
+          </p>
+        </div>
+
+        <div className="mt-6 text-[12px]">
+          <div>Employee Name : {payload.employeeName || ""}</div>
+          <div className="mt-1">Employee Code : {payload.employeeCode || ""}</div>
+          <div className="mt-1">Signature : ______________________</div>
+        </div>
+
+        <div className="mt-6 border-t border-slate-100 pt-4 text-[12px]">
+          <div className="font-bold">For {companyName}</div>
+          <div className="mt-1 text-muted-foreground">
+            {payload.signatoryName || "Rahul Nishad"}, {payload.signatoryTitle || "COO"}
+          </div>
+        </div>
+
+        {/* Annexure-I */}
+        <div className="mt-8">
+          <div className="text-center font-bold">ANNEXURE-I : COMPENSATION BREAK-UP</div>
+          <div className="mt-3 text-[12px]">
+            <div>Employee Name : {payload.employeeName || "—"}</div>
+            <div>Grade : {payload.grade || "—"} &nbsp;&nbsp; Designation : {payload.designation || "—"}</div>
+            <div>Monthly CTC : INR. {formatMonthlyCtc(payload.monthlyCtc)}/-</div>
+          </div>
+          <div className="mt-4 overflow-hidden rounded-md border border-slate-200">
+            <div className="grid grid-cols-[1fr_100px_100px] bg-[#F8FAFC] px-3 py-1.5 text-[11px] font-medium text-muted-foreground">
+              <span>Salary Head</span>
+              <span className="text-right">Monthly</span>
+              <span className="text-right">Annual</span>
+            </div>
+            {payload.annexure.map((r) => (
+              <div key={r.head} className="grid grid-cols-[1fr_100px_100px] border-t border-slate-100 px-3 py-1 text-[12px]">
+                <span>{r.head}</span>
+                <span className="text-right tabular-nums">{(r.monthly || 0).toLocaleString("en-IN")}</span>
+                <span className="text-right tabular-nums">{(r.annual || 0).toLocaleString("en-IN")}</span>
+              </div>
+            ))}
+            <div className="grid grid-cols-[1fr_100px_100px] border-t border-slate-200 bg-[#F8FAFC] px-3 py-1.5 text-[12px] font-semibold">
+              <span>Gross (In Hand)</span>
+              <span className="text-right tabular-nums">{annexureGross(payload.annexure).toLocaleString("en-IN")}</span>
+              <span className="text-right tabular-nums">{(annexureGross(payload.annexure) * 12).toLocaleString("en-IN")}</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Documents */}
+        <div className="mt-8">
+          <div className="font-bold">DOCUMENTS TO BE SUBMITTED AT THE TIME OF JOINING</div>
+          <ol className="mt-2 list-decimal space-y-1 pl-5 text-[12px] text-[#374151]">
+            {JOINING_DOCUMENTS.map((d) => (
+              <li key={d}>{d}</li>
+            ))}
+          </ol>
+        </div>
+      </div>
+    </div>
+  );
+}

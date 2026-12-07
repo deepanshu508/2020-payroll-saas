@@ -43,6 +43,7 @@ model Tenant {
   salaryStructures SalaryStructure[]
   attendanceRecords AttendanceRecord[]
   monthlyAttendanceSummaries MonthlyAttendanceSummary[]
+  offerLetters OfferLetter[]
 }
 
 model User {
@@ -376,4 +377,33 @@ model AuditLog {
 
   @@index([tenantId, createdAt])
   @@index([tenantId, entityType])
+}
+
+// Generated offer letters (history log) for "Generate Offer Letter".
+model OfferLetter {
+  id             String   @id @default(cuid())
+  tenantId       String
+  employeeId     String?
+  employeeCode   String
+  employeeName   String
+  salutation     String
+  designation    String
+  grade          String
+  monthlyCtc     Float
+  ctcInWords     String
+  pfMode         String   @default("with") // with | without
+  offerDate      String // DD.MM.YYYY
+  doj            String // DD.MM.YYYY
+  location       String
+  clientName     String
+  signatoryName  String
+  signatoryTitle String
+  annexure       String   @default("[]") // JSON array of {head, monthly, annual}
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([tenantId, createdAt])
 }
