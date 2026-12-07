@@ -1,12 +1,13 @@
 // Prisma schema for the 2020 Technologies multi-tenant HRMS & Payroll platform.
-// Runs out-of-the-box on SQLite; switch `provider` to "postgresql" for production.
+// Uses PostgreSQL via `DATABASE_URL` so production data persists on Render
+// (a local SQLite `dev.db` is ephemeral and would reset on every deploy).
 
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 

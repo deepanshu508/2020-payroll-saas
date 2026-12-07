@@ -1,5 +1,16 @@
 ﻿import "dotenv/config";
 
+// Detect the database provider from the connection string without exposing any
+// credentials in logs. Only the scheme (postgresql:// vs file:) is inspected.
+function detectDbProvider(
+  url: string | undefined
+): "postgresql" | "sqlite" | "unknown" {
+  if (!url) return "unknown";
+  if (/^postgres(ql)?:\/\//i.test(url)) return "postgresql";
+  if (/^file:/i.test(url)) return "sqlite";
+  return "unknown";
+}
+
 const defaultCorsOrigins = [
   "https://app.2020technologies.in",
   "https://payroll.2020technologies.in",
@@ -19,6 +30,7 @@ export const config = {
   apiDomain: process.env.API_DOMAIN ?? "api.2020technologies.in",
   defaultTenantDomain:
     process.env.DEFAULT_TENANT_DOMAIN ?? "2020technologies.in",
+  dbProvider: detectDbProvider(process.env.DATABASE_URL),
   smtp: {
     host: process.env.SMTP_HOST ?? "smtp.gmail.com",
     port: Number(process.env.SMTP_PORT ?? 465),

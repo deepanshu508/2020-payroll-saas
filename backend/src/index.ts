@@ -8,19 +8,35 @@ const app = createApp();
 const ADMIN_EMAIL = "Salaryslips@2020technologies.in";
 const LEGACY_ADMIN_EMAIL = "rajeev@2020technologies.in";
 
-// Startup bootstrap: guarantee the primary HR Admin account (the outbound
-// "sender") exists and that the legacy admin email keeps working, so existing
-// sessions issued for the old address continue to resolve.
+// Startup bootstrap: guarantee only the base Tenant and the primary HR Admin
+// accounts exist. We never seed demo employees and never overwrite an existing
+// Tenant (name, company profile, etc.) — those belong to the customer's live
+// data in the persistent database.
 async function bootstrap() {
   try {
-    const tenant =
-      (await prisma.tenant.findUnique({
-        where: { domain: config.defaultTenantDomain },
-      })) ?? (await prisma.tenant.findFirst());
+    // Ensure the base tenant exists. If it already exists, leave it untouched
+    // so a deployed Company Profile is never reset on restart.
+    let tenant = await prisma.tenant.findUnique({
+      where: { domain: config.defaultTenantDomain },
+    });
 
-    if (!tenant) return;
+    if (!tenant) {
+      tenant = await prisma.tenant.create({
+        data: {
+          name: "2020Technologies",
+          domain: config.defaultTenantDomain,
+          plan: "Enterprise",
+          seats: 0,
+          maxSeats: 250,
+        },
+      });
+      console.log(
+        `[bootstrap] created base tenant: ${config.defaultTenantDomain}`
+      );
+    }
 
-    // Ensure the Salaryslips admin account exists.
+    // Ensure the Salaryslips admin account exists (create-only; update is a
+    // no-op so an existing account is never modified).
     await prisma.user.upsert({
       where: { email: ADMIN_EMAIL },
       update: {},
@@ -66,5 +82,6 @@ bootstrap().finally(() => {
   app.listen(config.port, () => {
     console.log(`2020 HRMS API listening on http://localhost:${config.port}`);
     console.log(`API domain: ${config.apiDomain}`);
+    console.log(`Database provider: ${config.dbProvider}`);
   });
 });

@@ -4,6 +4,16 @@ import { computeSalary } from "../src/lib/salary";
 
 const prisma = new PrismaClient();
 
+// This script is strictly opt-in: it must only be run manually via
+// `npm run prisma:seed`. It is destructive (clearData wipes the database), so
+// refuse to run against production unless explicitly forced.
+if (process.env.NODE_ENV === "production" && process.env.SEED_FORCE !== "1") {
+  console.error(
+    "[seed] Refusing to run in production. The seed script is destructive and must be invoked manually. Set SEED_FORCE=1 to override."
+  );
+  process.exit(1);
+}
+
 const DEMO_PASSWORD = "demo1234";
 
 type EmployeeSeed = {

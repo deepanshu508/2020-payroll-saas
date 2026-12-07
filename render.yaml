@@ -3,7 +3,7 @@ services:
     name: 2020-hrms-backend
     runtime: node
     rootDir: backend
-    buildCommand: npm install && npx prisma generate && npm run build
+    buildCommand: npm install && npx prisma generate && npx prisma db push && npm run build
     startCommand: npm start
     envVars:
       - key: NODE_ENV
@@ -20,8 +20,9 @@ services:
         value: api.2020technologies.in
       - key: CORS_ORIGIN
         value: "https://app.2020technologies.in,https://payroll.2020technologies.in,https://2020technologies.in,http://localhost:3000"
-      # Set a production Postgres URL in the Render dashboard (and switch
-      # prisma/schema.prisma `provider` to "postgresql"). Leave `sync: false`
-      # so Render never overwrites the value you set there.
+      # Set a production Postgres URL in the Render dashboard (or attach a
+      # managed Postgres database to this service). The Prisma provider is now
+      # `postgresql`, so this value must be a `postgresql://` DSN. Leave
+      # `sync: false` so Render never overwrites the value you set there.
       - key: DATABASE_URL
         sync: false
