@@ -79,18 +79,30 @@ export function ImportCsvDialog({
     try {
       const res = await apiFetch<{
         importedCount: number;
-        createdCount: number;
-        updatedCount: number;
+        created?: number;
+        updated?: number;
+        errors?: { row: number; message: string }[];
       }>("/api/employees/bulk", {
         method: "POST",
-        body: JSON.stringify({ employees: result.rows.map(toPayload) }),
+        body: JSON.stringify({
+          mode: "upsert",
+          employees: result.rows.map(toPayload),
+        }),
       });
-      const created = res.createdCount ?? 0;
-      const updated = res.updatedCount ?? 0;
+      const created = res.created ?? 0;
+      const updated = res.updated ?? 0;
+      const errors = res.errors ?? [];
       const parts: string[] = [];
       if (created) parts.push(`${created} created`);
       if (updated) parts.push(`${updated} updated`);
-      toast(parts.length ? `Import complete — ${parts.join(", ")}` : "Import complete");
+      const summary = parts.join(", ") || "0 changes";
+      const errorText = errors.length
+        ? ` · ${errors.length} error(s)${errors
+            .slice(0, 3)
+            .map((e) => ` (row ${e.row}: ${e.message})`)
+            .join("")}`
+        : "";
+      toast(`Import complete — ${summary}${errorText}`, errors.length ? "error" : "success");
       await onImport();
       onOpenChange(false);
       reset();

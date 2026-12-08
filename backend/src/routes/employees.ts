@@ -318,7 +318,7 @@ router.get(
     // ₹0 when either the Employee or Salary record carries the real figure.
     const data = employees.map((e) => ({
       ...e,
-      annualCtc: e.salary?.annualCTC || e.annualCtc || 0,
+      annualCtc: Math.max(e.annualCtc || 0, e.salary?.annualCTC || 0),
     }));
 
     res.json({ data, count: data.length });
@@ -334,7 +334,7 @@ router.post(
     const actor = (req as any).actor;
 
     const raw = z
-      .object({ employees: z.array(z.any()).min(1) })
+      .object({ employees: z.array(z.any()).min(1), mode: z.string().optional() })
       .parse(req.body).employees;
 
     const components = await getActiveSalaryStructureComponents(tenantId);
@@ -344,11 +344,16 @@ router.post(
       let seq = info.max;
       let createdCount = 0;
       let updatedCount = 0;
+      const errors: { row: number; message: string }[] = [];
       const out: any[] = [];
 
-      for (const rawRow of raw) {
+      for (const [idx, rawRow] of raw.entries()) {
+        const rowNumber = idx + 1;
         const row = normalizeRow(rawRow);
-        if (!row) continue; // row with no name → skip silently
+        if (!row) {
+          errors.push({ row: rowNumber, message: "Missing Full Name" });
+          continue;
+        }
 
         const { firstName, lastName } = splitName(row.fullName);
 
@@ -376,21 +381,23 @@ router.post(
           if (row.bankAccount) profile.accountNumber = row.bankAccount;
           if (row.ifsc) profile.ifsc = row.ifsc;
           if (row.bankName) profile.bankName = row.bankName;
-          if (row.annualCtc > 0) profile.annualCtc = row.annualCtc;
+          profile.annualCtc = row.annualCtc;
 
           employee = await tx.employee.update({
             where: { id: existing.id },
             data: profile,
           });
 
-          // Re-derive the salary breakdown only when a real CTC was imported so
-          // People / Salary Structures / Run Payroll reflect the actual CTC.
-          if (row.annualCtc > 0) {
-            const salary = salaryFor(row.annualCtc, components);
-            await tx.salary.upsert({
-              where: { employeeId: employee.id },
-              update: salary,
-              create: { employeeId: employee.id, tenantId, ...salary },
+          // Always overwrite the employee's salary rows with the freshly
+          // computed breakdown so a stale ₹0 record can't mask the real CTC.
+          const salary = salaryFor(row.annualCtc, components);
+          const updated = await tx.salary.updateMany({
+            where: { employeeId: employee.id },
+            data: salary,
+          });
+          if (updated.count === 0) {
+            await tx.salary.create({
+              data: { employeeId: employee.id, tenantId, ...salary },
             });
           }
 
@@ -442,7 +449,7 @@ router.post(
         out.push(employee);
       }
 
-      return { out, createdCount, updatedCount };
+      return { out, createdCount, updatedCount, errors };
     });
 
     await writeAudit({
@@ -456,6 +463,7 @@ router.post(
         importedCount: result.out.length,
         createdCount: result.createdCount,
         updatedCount: result.updatedCount,
+        errorCount: result.errors.length,
         receivedCount: raw.length,
       },
       ipAddress: clientIp(req),
@@ -463,8 +471,9 @@ router.post(
 
     res.status(201).json({
       importedCount: result.out.length,
-      createdCount: result.createdCount,
-      updatedCount: result.updatedCount,
+      created: result.createdCount,
+      updated: result.updatedCount,
+      errors: result.errors,
       employees: result.out,
     });
   })
