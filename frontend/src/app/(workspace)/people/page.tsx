@@ -79,7 +79,7 @@ function mapApiEmployee(e: any): Employee {
       grossMonthly: s.grossMonthly ?? 0,
       employerPf: s.employerPf ?? 0,
       employerEsic: s.employerEsic ?? 0,
-      annualCTC: s.annualCTC ?? 0,
+      annualCTC: s.annualCTC || e.annualCtc || 0,
     },
     statutory: {
       pan: e.pan ?? "",

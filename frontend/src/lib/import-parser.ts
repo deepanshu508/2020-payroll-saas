@@ -65,16 +65,32 @@ function toDigits(v: unknown): string {
   return s.replace(/[^0-9]/g, "");
 }
 
-function resolveAnnualCtc(value: unknown, header: string): number {
+function resolveCtc(
+  value: unknown,
+  header: string
+): { monthlyCtc: number; annualCtc: number } {
   const num = toNumber(value);
-  if (!num || num <= 0) return 0;
+  if (!num || num <= 0) return { monthlyCtc: 0, annualCtc: 0 };
   const h = header.toLowerCase();
-  const monthlyHint = /\bmonth/i.test(h);
+  const monthlyHint = h.includes("month");
   const annualHint =
-    /\bannual\b|\byear\b|\bannum\b|p\.a\.|\blpa\b|\blakh\b|\blac\b/i.test(h);
-  if (monthlyHint && !annualHint) return Math.round(num * 12);
-  if (annualHint) return Math.round(num);
-  return Math.round(num >= 100000 ? num : num * 12);
+    h.includes("annual") ||
+    h.includes("year") ||
+    h.includes("annum") ||
+    h.includes("p.a.") ||
+    h.includes("lpa") ||
+    h.includes("lakh") ||
+    h.includes("lac");
+  if (monthlyHint && !annualHint) {
+    return { monthlyCtc: Math.round(num), annualCtc: Math.round(num * 12) };
+  }
+  if (annualHint) {
+    return { monthlyCtc: Math.round(num / 12), annualCtc: Math.round(num) };
+  }
+  if (num >= 100000) {
+    return { monthlyCtc: Math.round(num / 12), annualCtc: Math.round(num) };
+  }
+  return { monthlyCtc: Math.round(num), annualCtc: Math.round(num * 12) };
 }
 
 function normalizeDate(v: unknown): string {
@@ -201,8 +217,7 @@ function mapRow(
     strOf("fullName") || [firstName, lastName].filter(Boolean).join(" ").trim();
 
   const ctcRaw = ctcHeader ? raw[ctcHeader] : undefined;
-  const annualCtc = resolveAnnualCtc(ctcRaw, ctcHeader);
-  const monthlyCtc = annualCtc > 0 ? Math.round(annualCtc / 12) : 0;
+  const { monthlyCtc, annualCtc } = resolveCtc(ctcRaw, ctcHeader);
 
   return {
     fullName,
@@ -228,6 +243,8 @@ function mapRow(
 }
 
 // Canonical camelCase payload recognised by the backend `/api/employees/bulk`.
+// Both `monthlyCtc` and `annualCtc` are sent so the backend can re-derive the
+// real CTC even when one of the two is missing or zero.
 export function toPayload(row: ImportMappedRow) {
   return {
     fullName: row.fullName,
@@ -235,6 +252,7 @@ export function toPayload(row: ImportMappedRow) {
     phone: row.phone,
     department: row.department,
     designation: row.designation,
+    monthlyCtc: row.monthlyCtc,
     annualCtc: row.annualCtc,
     joiningDate: row.joiningDate,
     location: row.location,

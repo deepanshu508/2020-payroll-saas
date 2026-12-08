@@ -91,9 +91,15 @@ function resolveAnnualCtc(value: unknown, header: string): number {
   const num = toNumber(value);
   if (!num || num <= 0) return 0;
   const h = header.toLowerCase();
-  const monthlyHint = /\bmonth/i.test(h);
+  const monthlyHint = h.includes("month");
   const annualHint =
-    /\bannual\b|\byear\b|\bannum\b|p\.a\.|\blpa\b|\blakh\b|\blac\b/i.test(h);
+    h.includes("annual") ||
+    h.includes("year") ||
+    h.includes("annum") ||
+    h.includes("p.a.") ||
+    h.includes("lpa") ||
+    h.includes("lakh") ||
+    h.includes("lac");
   if (monthlyHint && !annualHint) return Math.round(num * 12);
   if (annualHint) return Math.round(num);
   return Math.round(num >= 100000 ? num : num * 12);
@@ -131,12 +137,15 @@ const CTC_ALIASES = [
 function findCtc(map: Map<string, RowEntry>): { value: string; header: string } {
   for (const a of CTC_ALIASES) {
     const entry = map.get(normalizeKey(a));
-    if (entry && entry.value) return { value: entry.value, header: entry.key };
+    if (entry && toNumber(entry.value) > 0) {
+      return { value: entry.value, header: entry.key };
+    }
   }
   for (const [nk, entry] of map) {
     if (
-      entry.value &&
-      (nk.includes("ctc") || nk.includes("salary") || nk.includes("compensation"))
+      entry &&
+      (nk.includes("ctc") || nk.includes("salary") || nk.includes("compensation")) &&
+      toNumber(entry.value) > 0
     ) {
       return { value: entry.value, header: entry.key };
     }
@@ -304,7 +313,15 @@ router.get(
       orderBy: { employeeCode: "asc" },
     });
 
-    res.json({ data: employees, count: employees.length });
+    // Surface a single, always-resolved `annualCtc` per employee so downstream
+    // screens (People / Salary Structures / Run Payroll / Dashboard) never show
+    // ₹0 when either the Employee or Salary record carries the real figure.
+    const data = employees.map((e) => ({
+      ...e,
+      annualCtc: e.salary?.annualCTC || e.annualCtc || 0,
+    }));
+
+    res.json({ data, count: data.length });
   })
 );
 
