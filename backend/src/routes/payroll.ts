@@ -82,14 +82,21 @@ function buildPayslip(
   const s = components
     ? computeSalaryFromStructure(employee.annualCtc ?? 0, components, pfEnabled)
     : employee.salary ?? computeSalary(employee.annualCtc ?? 0, pfEnabled);
-  const basic = s.basic ?? 0;
-  const hra = s.hra ?? 0;
-  const specialAllowance = s.specialAllowance ?? 0;
-  const conveyance = s.conveyance ?? 0;
-  const medicalAllowance = s.medicalAllowance ?? 0;
-  const otherAllowance = s.otherAllowance ?? 0;
+
+  const paidDays = totalDays - lopDays;
+  // Prorate earnings by paidDays / totalDays so partial-month employees are
+  // paid strictly for the days they worked (fractional days supported).
+  const ratio =
+    totalDays > 0 ? Math.max(0, Math.min(1, paidDays / totalDays)) : 0;
+
+  const basic = Math.round((s.basic ?? 0) * ratio);
+  const hra = Math.round((s.hra ?? 0) * ratio);
+  const specialAllowance = Math.round((s.specialAllowance ?? 0) * ratio);
+  const conveyance = Math.round((s.conveyance ?? 0) * ratio);
+  const medicalAllowance = Math.round((s.medicalAllowance ?? 0) * ratio);
+  const otherAllowance = Math.round((s.otherAllowance ?? 0) * ratio);
   const grossEarnings =
-    s.grossMonthly ?? basic + hra + specialAllowance;
+    basic + hra + specialAllowance + conveyance + medicalAllowance + otherAllowance;
 
   let epf = pfEnabled
     ? Math.round(Math.min(basic, RATES.pfWageCeiling) * RATES.pfEmployee)
@@ -105,10 +112,9 @@ function buildPayslip(
     tds = d.tds;
   }
 
-  const paidDays = totalDays - lopDays;
   const lopDeduction = 0;
   const totalDeductions = epf + esic + pt + tds + lopDeduction;
-  const netPay = Math.round(grossEarnings - totalDeductions);
+  const netPay = Math.max(0, Math.round(grossEarnings - totalDeductions));
 
   return {
     employeeId: employee.id,
@@ -390,22 +396,31 @@ router.get(
     let pfEmployeeTotal = 0;
     const lopBreakdown: any[] = [];
 
+    const totalDays = daysInMonth(month);
+
     for (const emp of employees) {
       const pfEnabled = emp.pfEnabled !== false;
       const s = emp.salary ?? computeSalary(emp.annualCtc ?? 0, pfEnabled);
-      const gross = s.grossMonthly;
+
+      const lopDays = await computeLopDays(tenantId, emp.id, month);
+      const paidDays = totalDays - lopDays;
+      const ratio =
+        totalDays > 0 ? Math.max(0, Math.min(1, paidDays / totalDays)) : 0;
+
+      const gross = Math.round((s.grossMonthly ?? 0) * ratio);
       grossTotal += gross;
 
       if (pfEnabled) {
-        const pfWages = Math.min(s.basic, RATES.pfWageCeiling);
-        pfEmployeeTotal += pfWages * RATES.pfEmployee;
+        const proratedBasic = Math.round((s.basic ?? 0) * ratio);
+        const pfWages = Math.min(proratedBasic, RATES.pfWageCeiling);
+        pfEmployeeTotal += Math.round(pfWages * RATES.pfEmployee);
       }
 
-      const lopDays = await computeLopDays(tenantId, emp.id, month);
       lopBreakdown.push({
         employeeId: emp.id,
         employeeCode: emp.employeeCode,
         name: `${emp.firstName} ${emp.lastName}`.trim(),
+        paidDays,
         lopDays,
       });
     }
