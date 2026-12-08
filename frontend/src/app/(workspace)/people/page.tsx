@@ -520,10 +520,7 @@ export default function PeoplePage() {
       <ImportCsvDialog
         open={importOpen}
         onOpenChange={setImportOpen}
-        onImport={() => {
-          // In production, POST the parsed rows to the backend and refresh.
-          // Kept as a no-op so the local seed data stays deterministic.
-        }}
+        onImport={loadEmployees}
       />
 
       <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>

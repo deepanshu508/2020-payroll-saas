@@ -2,7 +2,7 @@ import { Router } from "express";
 import { prisma } from "../lib/prisma";
 import { asyncHandler, HttpError } from "../middleware/error";
 import { writeAudit, clientIp } from "../lib/audit";
-import { computeSalary, computeSalaryFromStructure, getActiveSalaryStructureComponents, parseCtc, slugify } from "../lib/salary";
+import { computeSalary, computeSalaryFromStructure, getActiveSalaryStructureComponents, slugify } from "../lib/salary";
 import type { StructureComponent } from "../lib/salary";
 import { z } from "zod";
 
@@ -21,13 +21,127 @@ function str(v: unknown): string {
   return String(v).trim();
 }
 
+// Invisible Unicode formatting / control characters that Excel often embeds
+// around identifiers and numbers (LTR/RTL marks, zero-width spaces, BOM).
+const INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g;
+
+// Normalize a header key to a stable slug: strip invisible marks, lowercase,
+// and drop every non-alphanumeric character. So "FInal CTC", "Final CTC",
+// "Annual CTC", "Employee Code" and "employeeCode" all collapse cleanly.
+function normalizeKey(k: unknown): string {
+  return str(k)
+    .replace(INVISIBLE_RE, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+}
+
+// Strip ₹ / INR / commas / invisible marks for numeric/string cleaning.
+function cleanNumberText(v: unknown): string {
+  return str(v)
+    .replace(INVISIBLE_RE, "")
+    .replace(/[\u20B9\u20A8\u09F3]/g, "")
+    .replace(/INR/gi, "")
+    .replace(/,/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+// Parse a loose numeric value: "₹12,00,000", "12 LPA", 23600, 2.6e5, etc.
+function toNumber(v: unknown): number {
+  if (v === null || v === undefined) return 0;
+  if (typeof v === "number") return isFinite(v) ? v : 0;
+  const s = cleanNumberText(v);
+  if (!s) return 0;
+  const lpa = s.match(/([\d.]+)\s*(lpa|lakh|lac|cr|crore)/i);
+  if (lpa) {
+    const n = parseFloat(lpa[1]);
+    if (!isFinite(n)) return 0;
+    return /cr|crore/i.test(lpa[2])
+      ? Math.round(n * 10000000)
+      : Math.round(n * 100000);
+  }
+  const cleaned = s.replace(/[^0-9.]/g, "");
+  if (!cleaned) return 0;
+  const n = parseFloat(cleaned);
+  return isFinite(n) ? n : 0;
+}
+
+// Collapse a numeric identifier (UAN / bank account / PAN) into clean digits,
+// converting scientific-notation numbers (e.g. "1.0123456789E+11") to plain
+// digit strings and stripping commas, ₹, INR and invisible direction marks.
+function toDigits(v: unknown): string {
+  if (v === null || v === undefined) return "";
+  if (typeof v === "number") {
+    if (!isFinite(v)) return "";
+    return String(Math.round(v));
+  }
+  const s = cleanNumberText(v).replace(/[^0-9eE.+-]/g, "");
+  if (!s) return "";
+  if (/[eE]/.test(s)) {
+    const n = Number(s);
+    if (isFinite(n)) return String(Math.round(n));
+  }
+  return s.replace(/[^0-9]/g, "");
+}
+
+// Smart Monthly-to-Annual CTC resolution. A header that says "Monthly" (or a
+// value below ₹1,00,000) is a monthly figure and is annualised ×12; an
+// "Annual" header or a value ≥ ₹1,00,000 is taken as-is.
+function resolveAnnualCtc(value: unknown, header: string): number {
+  const num = toNumber(value);
+  if (!num || num <= 0) return 0;
+  const h = header.toLowerCase();
+  const monthlyHint = /\bmonth/i.test(h);
+  const annualHint =
+    /\bannual\b|\byear\b|\bannum\b|p\.a\.|\blpa\b|\blakh\b|\blac\b/i.test(h);
+  if (monthlyHint && !annualHint) return Math.round(num * 12);
+  if (annualHint) return Math.round(num);
+  return Math.round(num >= 100000 ? num : num * 12);
+}
+
+type RowEntry = { key: string; value: string };
+
+function toRowMap(row: unknown): Map<string, RowEntry> {
+  const obj = (row && typeof row === "object" ? row : {}) as Record<string, any>;
+  const map = new Map<string, RowEntry>();
+  for (const [k, v] of Object.entries(obj)) {
+    const nk = normalizeKey(k);
+    if (nk && !map.has(nk)) map.set(nk, { key: k, value: str(v) });
+  }
+  return map;
+}
+
 // First non-empty value across a list of aliased column names.
-function pick(row: Record<string, any>, keys: string[]): string {
+function pick(map: Map<string, RowEntry>, keys: string[]): string {
   for (const k of keys) {
-    const v = str(row[k]);
-    if (v) return v;
+    const entry = map.get(normalizeKey(k));
+    if (entry && entry.value) return entry.value;
   }
   return "";
+}
+
+// Locate the CTC column, preferring explicit CTC headers then falling back to
+// any header mentioning "ctc" / "salary" / "compensation".
+const CTC_ALIASES = [
+  "final ctc", "annual ctc", "monthly ctc", "gross ctc", "ctc",
+  "annual salary", "monthly salary", "gross salary", "salary",
+  "cost to company",
+];
+
+function findCtc(map: Map<string, RowEntry>): { value: string; header: string } {
+  for (const a of CTC_ALIASES) {
+    const entry = map.get(normalizeKey(a));
+    if (entry && entry.value) return { value: entry.value, header: entry.key };
+  }
+  for (const [nk, entry] of map) {
+    if (
+      entry.value &&
+      (nk.includes("ctc") || nk.includes("salary") || nk.includes("compensation"))
+    ) {
+      return { value: entry.value, header: entry.key };
+    }
+  }
+  return { value: "", header: "" };
 }
 
 // Compute a salary breakdown using the tenant's active structure when present.
@@ -83,43 +197,41 @@ type OnboardRow = {
 // Flexible, auto-healing normalization of a raw Excel/CSV row. Only the name is
 // mandatory; every other field is defaulted cleanly when blank.
 function normalizeRow(row: unknown): OnboardRow | null {
-  const obj = (row && typeof row === "object" ? row : {}) as Record<string, any>;
-  const fullName = pick(obj, [
-    "fullName", "Full Name", "name", "Name",
-    "employeeName", "Employee Name", "employee", "Employee",
-  ]);
+  const map = toRowMap(row);
+
+  let fullName = pick(map, ["full name", "name", "employee name", "employee"]);
+  if (!fullName) {
+    const first = pick(map, ["first name"]);
+    const last = pick(map, ["last name"]);
+    fullName = [first, last].filter(Boolean).join(" ").trim();
+  }
   if (!fullName) return null;
+
+  const ctc = findCtc(map);
 
   return {
     fullName,
-    email: pick(obj, ["email", "Email", "workEmail", "Work Email", "mail", "Mail"]),
-    phone: pick(obj, ["phone", "Phone", "mobile", "Mobile", "contact", "Contact"]),
-    department: pick(obj, ["department", "Department", "dept", "Dept", "team", "Team"]) || "General",
+    email: pick(map, ["email", "work email", "mail", "e-mail", "email id"]),
+    phone: pick(map, ["phone", "mobile", "contact", "phone number", "mobile number"]),
+    department: pick(map, ["department", "dept", "team"]) || "General",
     designation:
-      pick(obj, ["designation", "Designation", "title", "Title", "role", "Role", "position", "Position"]) ||
+      pick(map, ["designation", "title", "role", "position", "designation/role"]) ||
       "Executive",
-    annualCtc: parseCtc(
-      pick(obj, [
-        "annualCtc", "Annual CTC", "ctc", "CTC",
-        "annualSalary", "Annual Salary", "salary", "Salary",
-        "monthlySalary", "Monthly Salary", "gross", "Gross",
-      ])
+    annualCtc: resolveAnnualCtc(ctc.value, ctc.header),
+    joiningDate: pick(map, ["joining date", "date of joining", "doj", "joining", "date of join"]),
+    location: pick(map, ["location", "city"]) || "Gurugram",
+    pan: pick(map, ["pan", "pan number", "pan no"]),
+    uan: toDigits(pick(map, ["uan", "uan number", "uan no"])),
+    esicNumber: pick(map, ["esic number", "esic", "esic no"]),
+    pfNumber: pick(map, ["pf number", "pf", "pf no"]),
+    aadhaar: pick(map, ["aadhaar", "aadhaar number", "aadhar"]),
+    bankAccount: toDigits(
+      pick(map, ["bank account", "account number", "bank account number", "account no", "account"])
     ),
-    joiningDate: pick(obj, [
-      "joiningDate", "Joining Date", "dateOfJoining", "Date of Joining",
-      "doj", "DOJ", "joining", "Joining",
-    ]),
-    location: pick(obj, ["location", "Location", "city", "City"]) || "Gurugram",
-    pan: pick(obj, ["pan", "PAN", "panNumber", "Pan Number"]),
-    uan: pick(obj, ["uan", "UAN", "uanNumber", "Uan Number"]),
-    esicNumber: pick(obj, ["esicNumber", "ESIC Number", "esic", "ESIC"]),
-    pfNumber: pick(obj, ["pfNumber", "PF Number", "pf", "PF"]),
-    aadhaar: pick(obj, ["aadhaar", "Aadhaar", "aadhaarNumber", "Aadhaar Number"]),
-    bankAccount: pick(obj, ["bankAccount", "Bank Account", "accountNumber", "Account Number", "account", "Account"]),
-    ifsc: pick(obj, ["ifsc", "IFSC"]),
-    bankName: pick(obj, ["bankName", "Bank Name", "bank", "Bank"]),
-    gender: pick(obj, ["gender", "Gender"]) || "Not specified",
-    employeeCode: pick(obj, ["employeeCode", "Employee Code", "empCode", "Emp Code", "code", "Code"]),
+    ifsc: pick(map, ["ifsc", "ifsc code", "bank ifsc"]),
+    bankName: pick(map, ["bank name", "bank"]),
+    gender: pick(map, ["gender"]) || "Not specified",
+    employeeCode: pick(map, ["employee code", "emp code", "employee id", "code", "emp id"]),
   };
 }
 
@@ -210,72 +322,134 @@ router.post(
 
     const components = await getActiveSalaryStructureComponents(tenantId);
 
-    const created = await prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
       const info = await codeInfo(tenantId);
       let seq = info.max;
+      let createdCount = 0;
+      let updatedCount = 0;
       const out: any[] = [];
 
       for (const rawRow of raw) {
         const row = normalizeRow(rawRow);
         if (!row) continue; // row with no name → skip silently
 
-        seq += 1;
-        const code = row.employeeCode || `${info.prefix}${String(seq).padStart(4, "0")}`;
-        const email = row.email || buildEmail(row.fullName, seq, tenant?.domain);
         const { firstName, lastName } = splitName(row.fullName);
-        const salary = salaryFor(row.annualCtc, components);
 
-        const employee = await tx.employee.create({
-          data: {
-            tenantId,
-            employeeCode: code,
-            firstName,
-            lastName,
-            email,
-            phone: row.phone,
-            department: row.department,
-            designation: row.designation,
-            location: row.location,
-            employmentType: "Full-time",
-            status: "Active",
-            dateOfJoining: parseDate(row.joiningDate),
-            dateOfBirth: new Date("1995-01-01"),
-            gender: row.gender,
-            pan: row.pan || null,
-            uan: row.uan || null,
-            esicNumber: row.esicNumber || null,
-            pfNumber: row.pfNumber || null,
-            aadhaar: row.aadhaar || null,
-            bankName: row.bankName || null,
-            accountNumber: row.bankAccount || null,
-            ifsc: row.ifsc || null,
-            accountHolder: row.fullName,
-            annualCtc: row.annualCtc,
-          },
-        });
+        // Re-import upsert: match by employee code or email within the tenant
+        // and update the existing employee (and their salary structure) rather
+        // than creating a duplicate.
+        const match: any[] = [];
+        if (row.employeeCode) match.push({ employeeCode: row.employeeCode });
+        if (row.email) match.push({ email: row.email });
 
-        await tx.salary.create({
-          data: { employeeId: employee.id, tenantId, ...salary },
-        });
+        const existing = match.length
+          ? await tx.employee.findFirst({ where: { tenantId, OR: match } })
+          : null;
+
+        let employee: any;
+
+        if (existing) {
+          const profile: Record<string, any> = { firstName, lastName };
+          if (row.phone) profile.phone = row.phone;
+          if (row.department) profile.department = row.department;
+          if (row.designation) profile.designation = row.designation;
+          if (row.joiningDate) profile.dateOfJoining = parseDate(row.joiningDate);
+          if (row.pan) profile.pan = row.pan;
+          if (row.uan) profile.uan = row.uan;
+          if (row.bankAccount) profile.accountNumber = row.bankAccount;
+          if (row.ifsc) profile.ifsc = row.ifsc;
+          if (row.bankName) profile.bankName = row.bankName;
+          if (row.annualCtc > 0) profile.annualCtc = row.annualCtc;
+
+          employee = await tx.employee.update({
+            where: { id: existing.id },
+            data: profile,
+          });
+
+          // Re-derive the salary breakdown only when a real CTC was imported so
+          // People / Salary Structures / Run Payroll reflect the actual CTC.
+          if (row.annualCtc > 0) {
+            const salary = salaryFor(row.annualCtc, components);
+            await tx.salary.upsert({
+              where: { employeeId: employee.id },
+              update: salary,
+              create: { employeeId: employee.id, tenantId, ...salary },
+            });
+          }
+
+          updatedCount += 1;
+        } else {
+          seq += 1;
+          const code =
+            row.employeeCode || `${info.prefix}${String(seq).padStart(4, "0")}`;
+          const email =
+            row.email || buildEmail(row.fullName, seq, tenant?.domain);
+          const salary = salaryFor(row.annualCtc, components);
+
+          employee = await tx.employee.create({
+            data: {
+              tenantId,
+              employeeCode: code,
+              firstName,
+              lastName,
+              email,
+              phone: row.phone,
+              department: row.department,
+              designation: row.designation,
+              location: row.location,
+              employmentType: "Full-time",
+              status: "Active",
+              dateOfJoining: parseDate(row.joiningDate),
+              dateOfBirth: new Date("1995-01-01"),
+              gender: row.gender,
+              pan: row.pan || null,
+              uan: row.uan || null,
+              esicNumber: row.esicNumber || null,
+              pfNumber: row.pfNumber || null,
+              aadhaar: row.aadhaar || null,
+              bankName: row.bankName || null,
+              accountNumber: row.bankAccount || null,
+              ifsc: row.ifsc || null,
+              accountHolder: row.fullName,
+              annualCtc: row.annualCtc,
+            },
+          });
+
+          await tx.salary.create({
+            data: { employeeId: employee.id, tenantId, ...salary },
+          });
+
+          createdCount += 1;
+        }
 
         out.push(employee);
       }
 
-      return out;
+      return { out, createdCount, updatedCount };
     });
 
     await writeAudit({
       tenantId,
       actorName: actor.name,
       actorRole: actor.role,
-      action: "EMPLOYEES_BULK_ONBOARDED",
+      action: "EMPLOYEES_BULK_IMPORTED",
       entityType: "Employee",
-      entityId: created.map((e) => e.id).join(","),
-      afterState: { importedCount: created.length, receivedCount: raw.length },
+      entityId: result.out.map((e) => e.id).join(","),
+      afterState: {
+        importedCount: result.out.length,
+        createdCount: result.createdCount,
+        updatedCount: result.updatedCount,
+        receivedCount: raw.length,
+      },
       ipAddress: clientIp(req),
     });
 
-    res.status(201).json({ importedCount: created.length, employees: created });
+    res.status(201).json({
+      importedCount: result.out.length,
+      createdCount: result.createdCount,
+      updatedCount: result.updatedCount,
+      employees: result.out,
+    });
   })
 );
 
