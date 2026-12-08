@@ -144,33 +144,22 @@ export async function logout() {
   clearSession();
 }
 
-// Demo credentials for the 1-click role login buttons.
-export const DEMO_LOGINS: {
-  role: string;
-  label: string;
-  description: string;
-  email: string;
-  password: string;
-}[] = [
-  {
-    role: "HR_ADMIN",
-    label: "HR Admin — Rajeev Sharma",
-    description: "Full HR & payroll control",
-    email: "Salaryslips@2020technologies.in",
-    password: "demo1234",
-  },
-  {
-    role: "PAYROLL_MANAGER",
-    label: "Payroll Manager — Priyanka Deshmukh",
-    description: "Process & disburse payroll",
-    email: "priyanka@2020technologies.in",
-    password: "demo1234",
-  },
-  {
-    role: "EMPLOYEE",
-    label: "Employee — Ananya Iyer",
-    description: "Self-service experience",
-    email: "ananya@2020technologies.in",
-    password: "demo1234",
-  },
-];
+export async function forgotPassword(email: string) {
+  return apiFetch<{ ok: boolean; message?: string }>("/api/auth/forgot-password", {
+    method: "POST",
+    body: JSON.stringify({ email }),
+  });
+}
+
+export async function resetPassword(
+  email: string,
+  otp: string,
+  newPassword: string
+): Promise<Session> {
+  const data = await apiFetch<Session>("/api/auth/reset-password", {
+    method: "POST",
+    body: JSON.stringify({ email, otp, newPassword }),
+  });
+  setSession(data);
+  return data;
+}

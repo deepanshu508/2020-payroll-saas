@@ -4,20 +4,17 @@ import * as React from "react";
 import { Sidebar } from "@/components/layout/sidebar";
 import { TopBar, type RoleMode } from "@/components/layout/top-bar";
 import { RightRail } from "@/components/layout/right-rail";
-import { getSession, login, clearStaleDummyCaches } from "@/lib/api";
+import { clearStaleDummyCaches } from "@/lib/api";
 import { CompanyProvider } from "@/lib/company-context";
 import { UserProvider } from "@/lib/user-context";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const [roleMode, setRoleMode] = React.useState<RoleMode>("hr-admin");
 
-  // Auto-bootstrap a demo HR Admin session if the user lands here unauthenticated
-  // (e.g. "Start Free" → /dashboard). Fails silently so the app still renders
-  // with mock/seed data when the backend is unavailable.
+  // Clear legacy demo caches on mount. Authentication is now strictly via the
+  // login page (no auto/demo sign-in).
   React.useEffect(() => {
     clearStaleDummyCaches();
-    if (getSession()) return;
-    login("Salaryslips@2020technologies.in", "demo1234").catch(() => {});
   }, []);
 
   return (

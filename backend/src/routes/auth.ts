@@ -3,39 +3,71 @@ import jwt from "jsonwebtoken";
 import { prisma } from "../lib/prisma";
 import { asyncHandler, HttpError } from "../middleware/error";
 import { config } from "../config";
-import { verifyPassword } from "../lib/password";
+import { hashPassword, verifyPassword } from "../lib/password";
+import { sendMail, isSmtpConfigured } from "../lib/mailer";
 import { writeAudit, clientIp } from "../lib/audit";
 
 const router = Router();
 
-// Demo credentials used by the 1-click role login buttons.
-const DEMO_USERS: Record<string, { email: string; password: string }> = {
-  HR_ADMIN: { email: "Salaryslips@2020technologies.in", password: "demo1234" },
-  PAYROLL_MANAGER: {
-    email: "priyanka@2020technologies.in",
-    password: "demo1234",
-  },
-  EMPLOYEE: { email: "ananya@2020technologies.in", password: "demo1234" },
-};
+// The single authorised sign-in identity for this deployment.
+const ALLOWED_ADMIN_EMAIL = "deepanshu.verma@2020technologies.in";
+
+function normalizeEmail(email: unknown): string {
+  return String(email ?? "").trim().toLowerCase();
+}
+
+// Build the session/JWT + payload shared by login and reset-password.
+function sessionFor(user: any) {
+  const token = jwt.sign(
+    {
+      sub: user.id,
+      tenantId: user.tenantId,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+    },
+    config.jwtSecret,
+    { expiresIn: config.jwtExpiresIn } as jwt.SignOptions
+  );
+
+  return {
+    token,
+    user: {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+    },
+    tenant: {
+      id: user.tenant.id,
+      name: user.tenant.name,
+      domain: user.tenant.domain,
+      plan: user.tenant.plan,
+    },
+  };
+}
 
 // POST /api/auth/login
 router.post(
   "/login",
   asyncHandler(async (req, res) => {
-    const { email, password, role } = req.body ?? {};
-
-    const loginEmail =
-      email || (role && DEMO_USERS[role] ? DEMO_USERS[role].email : undefined);
-    const loginPassword =
-      password ||
-      (role && DEMO_USERS[role] ? DEMO_USERS[role].password : undefined);
+    const { email, password } = req.body ?? {};
+    const loginEmail = normalizeEmail(email);
+    const loginPassword = String(password ?? "");
 
     if (!loginEmail || !loginPassword) {
       throw new HttpError(400, "Email and password are required");
     }
 
-    const user = await prisma.user.findUnique({
-      where: { email: loginEmail },
+    if (loginEmail !== ALLOWED_ADMIN_EMAIL) {
+      throw new HttpError(
+        403,
+        "Access restricted. Only authorized admin email can sign in."
+      );
+    }
+
+    const user = await prisma.user.findFirst({
+      where: { email: { equals: loginEmail, mode: "insensitive" } },
       include: { tenant: true },
     });
 
@@ -43,21 +75,9 @@ router.post(
 
     const passwordOk = user.passwordHash
       ? verifyPassword(loginPassword, user.passwordHash)
-      : loginPassword === "demo1234";
+      : false;
 
     if (!passwordOk) throw new HttpError(401, "Invalid email or password");
-
-    const token = jwt.sign(
-      {
-        sub: user.id,
-        tenantId: user.tenantId,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-      },
-      config.jwtSecret,
-      { expiresIn: config.jwtExpiresIn } as jwt.SignOptions
-    );
 
     await writeAudit({
       tenantId: user.tenantId,
@@ -70,21 +90,105 @@ router.post(
       ipAddress: clientIp(req),
     });
 
-    res.json({
-      token,
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-      },
-      tenant: {
-        id: user.tenant.id,
-        name: user.tenant.name,
-        domain: user.tenant.domain,
-        plan: user.tenant.plan,
+    res.json(sessionFor(user));
+  })
+);
+
+// POST /api/auth/forgot-password — send a 6-digit OTP to the admin email.
+router.post(
+  "/forgot-password",
+  asyncHandler(async (req, res) => {
+    const email = normalizeEmail((req.body ?? {}).email);
+    if (email !== ALLOWED_ADMIN_EMAIL) {
+      throw new HttpError(
+        403,
+        "Access restricted. Only authorized admin email can sign in."
+      );
+    }
+
+    const user = await prisma.user.findFirst({
+      where: { email: { equals: email, mode: "insensitive" } },
+    });
+    if (!user) throw new HttpError(404, "Account not found");
+
+    if (!isSmtpConfigured()) {
+      throw new HttpError(500, "Email service is not configured");
+    }
+
+    const otp = String(Math.floor(100000 + Math.random() * 900000));
+    const resetOtpHash = hashPassword(otp);
+    const resetOtpExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { resetOtpHash, resetOtpExpiresAt },
+    });
+
+    await sendMail({
+      to: email,
+      subject: "Your password reset OTP",
+      html: `<p>Your password reset OTP is <strong>${otp}</strong>.</p><p>It is valid for 10 minutes. If you did not request this, you can safely ignore this email.</p>`,
+    });
+
+    res.json({ ok: true, message: "OTP sent to your email" });
+  })
+);
+
+// POST /api/auth/reset-password — verify OTP and set a new password.
+router.post(
+  "/reset-password",
+  asyncHandler(async (req, res) => {
+    const { email, otp, newPassword } = req.body ?? {};
+    const resetEmail = normalizeEmail(email);
+
+    if (resetEmail !== ALLOWED_ADMIN_EMAIL) {
+      throw new HttpError(
+        403,
+        "Access restricted. Only authorized admin email can sign in."
+      );
+    }
+    if (!otp || !newPassword) {
+      throw new HttpError(400, "OTP and new password are required");
+    }
+
+    const user = await prisma.user.findFirst({
+      where: { email: { equals: resetEmail, mode: "insensitive" } },
+      include: { tenant: true },
+    });
+    if (!user) throw new HttpError(404, "Account not found");
+
+    if (!user.resetOtpHash || !user.resetOtpExpiresAt) {
+      throw new HttpError(400, "No password reset request found");
+    }
+    if (user.resetOtpExpiresAt.getTime() < Date.now()) {
+      throw new HttpError(400, "OTP has expired");
+    }
+    if (!verifyPassword(String(otp), user.resetOtpHash)) {
+      throw new HttpError(400, "Invalid OTP");
+    }
+
+    const updated = await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        passwordHash: hashPassword(String(newPassword)),
+        resetOtpHash: null,
+        resetOtpExpiresAt: null,
       },
     });
+
+    const session = sessionFor({ ...updated, tenant: user.tenant });
+
+    await writeAudit({
+      tenantId: updated.tenantId,
+      actorName: updated.name,
+      actorRole: updated.role,
+      action: "AUTH_PASSWORD_RESET",
+      entityType: "User",
+      entityId: updated.id,
+      ipAddress: clientIp(req),
+    });
+
+    res.json(session);
   })
 );
 

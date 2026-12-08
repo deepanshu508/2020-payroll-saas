@@ -59,6 +59,10 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
+  // Password reset OTP (hashed) and its expiry for the Forgot Password flow.
+  resetOtpHash      String?
+  resetOtpExpiresAt DateTime?
+
   tenant   Tenant    @relation(fields: [tenantId], references: [id])
   employee Employee?
 

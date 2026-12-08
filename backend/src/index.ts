@@ -5,11 +5,12 @@ import { hashPassword } from "./lib/password";
 
 const app = createApp();
 
-const ADMIN_EMAIL = "Salaryslips@2020technologies.in";
-const LEGACY_ADMIN_EMAIL = "rajeev@2020technologies.in";
+// The single authorised HR Admin identity for this deployment.
+const ADMIN_EMAIL = "deepanshu.verma@2020technologies.in";
+const ADMIN_PASSWORD = "2020Tech@9810";
 
-// Startup bootstrap: guarantee only the base Tenant and the primary HR Admin
-// accounts exist. We never seed demo employees and never overwrite an existing
+// Startup bootstrap: guarantee the base Tenant and the authorised HR Admin
+// account exist. We never seed demo employees and never overwrite an existing
 // Tenant (name, company profile, etc.) — those belong to the customer's live
 // data in the persistent database.
 async function bootstrap() {
@@ -35,46 +36,42 @@ async function bootstrap() {
       );
     }
 
-    // Ensure the Salaryslips admin account exists (create-only; update is a
-    // no-op so an existing account is never modified).
-    await prisma.user.upsert({
-      where: { email: ADMIN_EMAIL },
-      update: {},
-      create: {
-        tenantId: tenant.id,
-        email: ADMIN_EMAIL,
-        name: "Rajeev Sharma",
-        firstName: "Rajeev",
-        lastName: "Sharma",
-        role: "HR_ADMIN",
-        passwordHash: hashPassword("demo1234"),
-      },
+    // Ensure the authorised admin account exists (case-insensitive). The strong
+    // initial password is only set on first creation (or when no hash exists
+    // yet) so a future password reset is preserved.
+    const existing = await prisma.user.findFirst({
+      where: { email: { equals: ADMIN_EMAIL, mode: "insensitive" } },
     });
 
-    // Keep the legacy admin email usable (do not delete it) and link it to the
-    // same tenant so older logins keep working.
-    const legacy = await prisma.user.findUnique({
-      where: { email: LEGACY_ADMIN_EMAIL },
-    });
-    if (!legacy) {
-      await prisma.user.upsert({
-        where: { email: LEGACY_ADMIN_EMAIL },
-        update: {},
-        create: {
+    if (!existing) {
+      await prisma.user.create({
+        data: {
           tenantId: tenant.id,
-          email: LEGACY_ADMIN_EMAIL,
-          name: "Rajeev Sharma",
-          firstName: "Rajeev",
-          lastName: "Sharma",
+          email: ADMIN_EMAIL,
+          name: "Deepanshu Verma",
+          firstName: "Deepanshu",
+          lastName: "Verma",
           role: "HR_ADMIN",
-          passwordHash: hashPassword("demo1234"),
+          passwordHash: hashPassword(ADMIN_PASSWORD),
         },
       });
+      console.log(`[bootstrap] Authorized HR Admin created: ${ADMIN_EMAIL}`);
+      console.log(`[bootstrap] Initial password: ${ADMIN_PASSWORD}`);
+    } else if (!existing.passwordHash) {
+      await prisma.user.update({
+        where: { id: existing.id },
+        data: {
+          passwordHash: hashPassword(ADMIN_PASSWORD),
+          role: "HR_ADMIN",
+        },
+      });
+      console.log(`[bootstrap] Authorized HR Admin password initialized: ${ADMIN_EMAIL}`);
+      console.log(`[bootstrap] Initial password: ${ADMIN_PASSWORD}`);
+    } else {
+      console.log(`[bootstrap] Authorized HR Admin ready: ${ADMIN_EMAIL} (password already set)`);
     }
-
-    console.log(`[bootstrap] HR admin ready: ${ADMIN_EMAIL}`);
   } catch (e) {
-    console.error("[bootstrap] failed to ensure admin users", e);
+    console.error("[bootstrap] failed to ensure admin user", e);
   }
 }
 
