@@ -734,6 +734,62 @@ router.get(
   })
 );
 
+// DELETE /api/attendance/bulk — clear attendance by date, month, or (month +
+// employeeId). Clearing a month also removes the imported MonthlyAttendanceSummary
+// rows so uploaded sheets can be cleanly reset.
+router.delete(
+  "/bulk",
+  asyncHandler(async (req, res) => {
+    const tenantId = (req as any).tenantId as string;
+    const actor = (req as any).actor;
+    const { date, month, employeeId } = z
+      .object({
+        date: z.string().optional(),
+        month: z.string().optional(),
+        employeeId: z.string().optional(),
+      })
+      .parse(req.body ?? {});
+
+    if (!date && !month) {
+      throw new HttpError(400, "Provide either `date` or `month`");
+    }
+    if (date && !isValidDateString(date)) throw new HttpError(400, "Invalid date");
+    if (month && !/^\d{4}-\d{2}$/.test(month)) throw new HttpError(400, "Invalid month");
+
+    let deletedCount = 0;
+    let summaryDeleted = 0;
+
+    await prisma.$transaction(async (tx) => {
+      const where: any = { tenantId };
+      if (date) where.date = date;
+      else if (month) where.date = { startsWith: month };
+      if (employeeId) where.employeeId = employeeId;
+
+      const daily = await tx.attendanceRecord.deleteMany({ where });
+      deletedCount = daily.count;
+
+      if (month) {
+        const summary = await tx.monthlyAttendanceSummary.deleteMany({
+          where: { tenantId, month, ...(employeeId ? { employeeId } : {}) },
+        });
+        summaryDeleted = summary.count;
+      }
+    });
+
+    await writeAudit({
+      tenantId,
+      actorName: actor.name,
+      actorRole: actor.role,
+      action: "ATTENDANCE_BULK_DELETED",
+      entityType: "Attendance",
+      afterState: { date, month, employeeId, deletedCount, summaryDeleted },
+      ipAddress: clientIp(req),
+    });
+
+    res.json({ ok: true, deletedCount, summaryDeleted });
+  })
+);
+
 // DELETE /api/attendance/:id — delete a single attendance entry (HR Admin).
 router.delete(
   "/:id",

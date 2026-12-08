@@ -326,6 +326,60 @@ export default function AttendancePage() {
     }
   };
 
+  const handleClearDate = async () => {
+    if (!window.confirm(`Delete all marked attendance for ${formatDayLabel(date)}?`)) {
+      return;
+    }
+    try {
+      const res = await apiFetch<{ deletedCount: number }>("/api/attendance/bulk", {
+        method: "DELETE",
+        body: JSON.stringify({ date }),
+      });
+      toast(`Cleared ${res.deletedCount} attendance record(s) for ${formatDayLabel(date)}`);
+      load();
+    } catch (e: any) {
+      toast(e?.message ?? "Failed to clear date", "error");
+    }
+  };
+
+  const handleResetMonth = async () => {
+    if (
+      !window.confirm(
+        `Delete / reset all attendance for ${monthlyMonth}? This removes daily records and any imported monthly summaries.`
+      )
+    ) {
+      return;
+    }
+    try {
+      const res = await apiFetch<{ deletedCount: number; summaryDeleted: number }>(
+        "/api/attendance/bulk",
+        { method: "DELETE", body: JSON.stringify({ month: monthlyMonth }) }
+      );
+      toast(
+        `Reset ${monthlyMonth}: ${res.deletedCount} daily record(s) and ${res.summaryDeleted} summary row(s) deleted`
+      );
+      loadMonthly();
+    } catch (e: any) {
+      toast(e?.message ?? "Failed to reset month", "error");
+    }
+  };
+
+  const handleDeleteMonthlyEmployee = async (employeeId: string) => {
+    if (!window.confirm(`Delete this employee's attendance for ${monthlyMonth}?`)) {
+      return;
+    }
+    try {
+      await apiFetch("/api/attendance/bulk", {
+        method: "DELETE",
+        body: JSON.stringify({ month: monthlyMonth, employeeId }),
+      });
+      toast("Employee attendance reset");
+      loadMonthly();
+    } catch (e: any) {
+      toast(e?.message ?? "Failed to delete", "error");
+    }
+  };
+
   const kpis = [
     { label: "Present", value: summary.present, accent: "bg-[#F0FDF4] text-[#15803D]" },
     { label: "Late", value: summary.late, accent: "bg-[#FFFBEB] text-[#B45309]" },
@@ -455,6 +509,27 @@ export default function AttendancePage() {
             <CheckCheck className="h-4 w-4" strokeWidth={1.5} />
             Mark All Present
           </Button>
+          {view === "daily" ? (
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 border-[#B91C1C] text-[#B91C1C] hover:bg-[#FEF2F2]"
+              onClick={handleClearDate}
+            >
+              <Trash2 className="h-4 w-4" strokeWidth={1.5} />
+              Clear Date
+            </Button>
+          ) : (
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 border-[#B91C1C] text-[#B91C1C] hover:bg-[#FEF2F2]"
+              onClick={handleResetMonth}
+            >
+              <Trash2 className="h-4 w-4" strokeWidth={1.5} />
+              Delete / Reset Month
+            </Button>
+          )}
         </div>
       </div>
 
@@ -463,7 +538,7 @@ export default function AttendancePage() {
           {view === "daily" ? (
             <DailyTable loading={loading} rows={rows} summary={summary} onEdit={openEdit} onClear={clearAttendance} />
           ) : (
-            <MonthlyTable loading={monthlyLoading} rows={monthly} />
+            <MonthlyTable loading={monthlyLoading} rows={monthly} onDelete={handleDeleteMonthlyEmployee} />
           )}
         </CardContent>
       </Card>
@@ -575,7 +650,15 @@ function DailyTable({
   );
 }
 
-function MonthlyTable({ loading, rows }: { loading: boolean; rows: MonthlyRow[] }) {
+function MonthlyTable({
+  loading,
+  rows,
+  onDelete,
+}: {
+  loading: boolean;
+  rows: MonthlyRow[];
+  onDelete: (employeeId: string) => void;
+}) {
   return (
     <Table>
       <TableHeader>
@@ -589,19 +672,20 @@ function MonthlyTable({ loading, rows }: { loading: boolean; rows: MonthlyRow[] 
           <TableHead className="text-right">LOP Days</TableHead>
           <TableHead className="text-right">Paid Days</TableHead>
           <TableHead className="text-right">OT (h)</TableHead>
+          <TableHead className="w-10" />
         </TableRow>
       </TableHeader>
       <TableBody>
         {loading ? (
           <TableRow>
-            <TableCell colSpan={9} className="h-24 text-center text-muted-foreground">
+            <TableCell colSpan={10} className="h-24 text-center text-muted-foreground">
               <Loader2 className="mx-auto mb-2 h-5 w-5 animate-spin" strokeWidth={1.5} />
               Loading monthly summary…
             </TableCell>
           </TableRow>
         ) : rows.length === 0 ? (
           <TableRow>
-            <TableCell colSpan={9} className="h-24 text-center text-muted-foreground">
+            <TableCell colSpan={10} className="h-24 text-center text-muted-foreground">
               No monthly data yet.
             </TableCell>
           </TableRow>
@@ -620,6 +704,17 @@ function MonthlyTable({ loading, rows }: { loading: boolean; rows: MonthlyRow[] 
               <TableCell className="text-right tabular-nums text-[#B91C1C]">{r.lopDays}</TableCell>
               <TableCell className="text-right tabular-nums font-medium">{r.paidDays}</TableCell>
               <TableCell className="text-right tabular-nums">{r.overtimeHours}</TableCell>
+              <TableCell>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7 text-[#B91C1C] hover:bg-[#FEF2F2]"
+                  aria-label="Delete attendance"
+                  onClick={() => onDelete(r.employeeId)}
+                >
+                  <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                </Button>
+              </TableCell>
             </TableRow>
           ))
         )}
