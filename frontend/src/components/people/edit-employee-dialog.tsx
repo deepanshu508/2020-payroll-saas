@@ -39,20 +39,19 @@ function estimateMonthlyTds(annualCtc: number) {
   return Math.round(tax / 12);
 }
 
-// Mirrors the backend lib/salary computeSalary (Basic ₹15,000, HRA 40% /
-// Special 60% of remaining, Employer PF ₹1,800).
-function previewSalary(ctc: number) {
+// Mirrors the backend lib/salary computeSalary (Basic ₹15,000, HRA 40% of the
+// post-Basic-and-₹1,800 amount, Employer PF ₹1,800 when "With PF").
+function previewSalary(ctc: number, pfEnabled = true) {
   const monthlyCtc = Math.max(
     16800,
     ctc >= 100000 ? Math.round(ctc / 12) : Math.round(ctc)
   );
   const basic = 15000;
-  const employerPf = 1800;
-  const remaining = Math.max(0, monthlyCtc - basic - employerPf);
-  const hra = Math.round(remaining * 0.4);
-  const special = remaining - hra;
+  const hra = Math.round(Math.max(0, monthlyCtc - basic - 1800) * 0.4);
+  const employerPf = pfEnabled ? 1800 : 0;
+  const special = Math.max(0, monthlyCtc - basic - hra - employerPf);
   const gross = basic + hra + special;
-  const epf = Math.round(Math.min(basic, 15000) * 0.12);
+  const epf = pfEnabled ? Math.round(Math.min(basic, 15000) * 0.12) : 0;
   const esic = gross <= 21000 ? Math.round(gross * 0.0075) : 0;
   const pt = 200;
   const tds = estimateMonthlyTds(ctc);
@@ -93,6 +92,7 @@ export function EditEmployeeDialog({
   const [ifsc, setIfsc] = React.useState("");
 
   const [newCtc, setNewCtc] = React.useState<number>(0);
+  const [pfEnabled, setPfEnabled] = React.useState<boolean>(true);
   const [saving, setSaving] = React.useState(false);
 
   React.useEffect(() => {
@@ -110,11 +110,13 @@ export function EditEmployeeDialog({
     setBankAccount(employee.bank.accountNumber);
     setIfsc(employee.bank.ifsc);
     setNewCtc(employee.salary.annualCTC);
+    setPfEnabled(employee.pfEnabled ?? true);
   }, [employee]);
 
   const currentCtc = employee?.salary.annualCTC ?? 0;
   const ctcChanged = newCtc !== currentCtc;
-  const preview = previewSalary(newCtc || 0);
+  const pfChanged = pfEnabled !== (employee?.pfEnabled ?? true);
+  const preview = previewSalary(newCtc || 0, pfEnabled);
   const delta = newCtc - currentCtc;
 
   const quickAdjust = (pct: number) => {
@@ -141,9 +143,10 @@ export function EditEmployeeDialog({
           bankAccount,
           ifsc,
           ctc: ctcChanged ? newCtc : undefined,
+          pfEnabled: pfChanged ? pfEnabled : undefined,
         }),
       });
-      toast(ctcChanged ? "Employee & CTC updated" : "Employee updated");
+      toast(ctcChanged || pfChanged ? "Employee & salary updated" : "Employee updated");
       onSaved();
       onOpenChange(false);
     } catch (e: any) {
@@ -298,6 +301,22 @@ export function EditEmployeeDialog({
               </span>
             </div>
 
+            <div className="space-y-1">
+              <Label>PF Applicability</Label>
+              <Select
+                value={pfEnabled ? "with" : "without"}
+                onValueChange={(v) => setPfEnabled(v === "with")}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="with">With PF (Default)</SelectItem>
+                  <SelectItem value="without">Without PF</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
             {/* Live preview */}
             <div className="rounded-md border border-slate-200 bg-[#F8FAFC] p-3">
               <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
@@ -313,11 +332,11 @@ export function EditEmployeeDialog({
                   <span className="tabular-nums">{formatINR(preview.hra)}</span>
                 </div>
                 <div className="flex justify-between text-muted-foreground">
-                  <span>Special (60% of remaining)</span>
+                  <span>Special Allowance</span>
                   <span className="tabular-nums">{formatINR(preview.special)}</span>
                 </div>
                 <div className="flex justify-between text-muted-foreground">
-                  <span>Employer PF (12% · ₹1,800)</span>
+                  <span>Employer PF</span>
                   <span className="tabular-nums">{formatINR(preview.employerPf)}</span>
                 </div>
                 <div className="flex justify-between text-muted-foreground">

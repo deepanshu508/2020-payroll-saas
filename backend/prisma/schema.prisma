@@ -103,6 +103,9 @@ model Employee {
   // Denormalized annual CTC so payroll can auto-create a missing Salary.
   annualCtc Float?
 
+  // PF applicability: "With PF" (true, default) or "Without PF" (false).
+  pfEnabled Boolean @default(true)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

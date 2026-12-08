@@ -98,6 +98,7 @@ function mapApiEmployee(e: any): Employee {
     address: e.address ?? "",
     attendanceRate: e.attendanceRate ?? 0,
     leaveBalance: { earned: 0, sick: 0, casual: 0 },
+    pfEnabled: e.pfEnabled ?? true,
   };
 }
 
@@ -117,6 +118,9 @@ export default function PeoplePage() {
   const [deleting, setDeleting] = React.useState(false);
   const [deleteTarget, setDeleteTarget] = React.useState<Employee | null>(null);
   const [singleDeleting, setSingleDeleting] = React.useState(false);
+  const [bulkEditOpen, setBulkEditOpen] = React.useState(false);
+  const [bulkPf, setBulkPf] = React.useState<boolean>(true);
+  const [bulkSaving, setBulkSaving] = React.useState(false);
 
   const loadEmployees = React.useCallback(async () => {
     setIsLoading(true);
@@ -328,6 +332,28 @@ export default function PeoplePage() {
     }
   };
 
+  const confirmBulkEdit = async () => {
+    if (selectedIds.length === 0) return;
+    setBulkSaving(true);
+    try {
+      await Promise.all(
+        selectedIds.map((id) =>
+          apiFetch(`/api/employees/${id}`, {
+            method: "PATCH",
+            body: JSON.stringify({ pfEnabled: bulkPf }),
+          })
+        )
+      );
+      toast(`PF Applicability updated for ${selectedIds.length} employee(s)`);
+      setBulkEditOpen(false);
+      await loadEmployees();
+    } catch (e: any) {
+      toast(e?.message ?? "Bulk edit failed", "error");
+    } finally {
+      setBulkSaving(false);
+    }
+  };
+
   return (
     <div>
       <PageHeader
@@ -413,7 +439,7 @@ export default function PeoplePage() {
             <Button size="sm" variant="outline" onClick={() => setRowSelection({})}>
               Clear
             </Button>
-            <Button size="sm" variant="outline">
+            <Button size="sm" variant="outline" onClick={() => setBulkEditOpen(true)}>
               Bulk Edit
             </Button>
             <Button size="sm" variant="outline" className="border-[#B91C1C] text-[#B91C1C] hover:bg-[#FEF2F2]">
@@ -568,6 +594,42 @@ export default function PeoplePage() {
               disabled={singleDeleting}
             >
               {singleDeleting ? "Deleting…" : "Delete permanently"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={bulkEditOpen} onOpenChange={setBulkEditOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Bulk Edit — PF Applicability</DialogTitle>
+            <DialogDescription>
+              Apply PF Applicability to {selectedIds.length} selected employee
+              {selectedIds.length === 1 ? "" : "s"}.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <span className="text-[12px] font-medium text-[#475569]">
+                PF Applicability
+              </span>
+              <Select value={bulkPf ? "with" : "without"} onValueChange={(v) => setBulkPf(v === "with")}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="with">With PF (Default)</SelectItem>
+                  <SelectItem value="without">Without PF</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setBulkEditOpen(false)}>
+              Cancel
+            </Button>
+            <Button onClick={confirmBulkEdit} disabled={bulkSaving}>
+              {bulkSaving ? "Saving…" : "Apply"}
             </Button>
           </DialogFooter>
         </DialogContent>

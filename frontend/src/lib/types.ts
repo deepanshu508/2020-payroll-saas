@@ -74,6 +74,7 @@ export interface Employee {
   address: string;
   attendanceRate: number;
   leaveBalance: { earned: number; sick: number; casual: number };
+  pfEnabled?: boolean;
 }
 
 export type ApprovalType = "leave" | "overtime" | "regularization";

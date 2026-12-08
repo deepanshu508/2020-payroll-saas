@@ -26,17 +26,22 @@ export const FIXED_BASIC = 15000;
 export const FIXED_EMPLOYER_PF = 1800;
 export const MONTHLY_CTC_FLOOR = 16800;
 
-export function computeSalary(ctc: number) {
+export function computeSalary(ctc: number, pfEnabled = true) {
   const annual = Math.max(0, Number(ctc) || 0);
   const monthlyCtc = Math.max(
     MONTHLY_CTC_FLOOR,
     annual >= 100000 ? Math.round(annual / 12) : Math.round(annual)
   );
   const basic = FIXED_BASIC;
-  const employerPf = FIXED_EMPLOYER_PF;
-  const remaining = Math.max(0, monthlyCtc - basic - employerPf);
-  const hra = Math.round(remaining * 0.4);
-  const specialAllowance = remaining - hra;
+  // HRA is 40% of the amount left after Basic + the statutory ₹1,800 Employer
+  // PF. This base stays the same for "Without PF" so only Special Allowance
+  // absorbs the difference.
+  const hra = Math.round(
+    Math.max(0, monthlyCtc - basic - FIXED_EMPLOYER_PF) * 0.4
+  );
+  const employerPf = pfEnabled ? FIXED_EMPLOYER_PF : 0;
+  // Special Allowance fills whatever is left after Basic + HRA (+ Employer PF).
+  const specialAllowance = Math.max(0, monthlyCtc - basic - hra - employerPf);
   const grossMonthly = basic + hra + specialAllowance;
   return {
     basic,
@@ -88,6 +93,7 @@ function earningField(name: string): EarningField {
 export function computeSalaryFromStructure(
   ctc: number,
   components: StructureComponent[],
+  pfEnabled = true,
 ) {
   const annual = Math.max(0, Number(ctc) || 0);
   const monthlyCtc = Math.max(
@@ -146,6 +152,21 @@ export function computeSalaryFromStructure(
     }
   }
 
+  let employerPf = fixedEmployer;
+
+  // Without PF: no employer PF contribution, and Special Allowance absorbs the
+  // difference so the full Monthly CTC lands in grossMonthly.
+  if (!pfEnabled) {
+    const nonSpecial =
+      fields.basic +
+      fields.hra +
+      fields.conveyance +
+      fields.medicalAllowance +
+      fields.otherAllowance;
+    fields.specialAllowance = Math.max(0, monthlyCtc - nonSpecial);
+    employerPf = 0;
+  }
+
   const grossMonthly =
     fields.basic +
     fields.hra +
@@ -154,7 +175,6 @@ export function computeSalaryFromStructure(
     fields.medicalAllowance +
     fields.otherAllowance;
 
-  const employerPf = fixedEmployer;
   let employerEsic = 0;
   for (const c of employer) {
     if (c.calculationType === "Slab-based") {
@@ -184,6 +204,7 @@ export function computeEmployeeDeductions(
   monthlyGross: number,
   basic: number,
   components: StructureComponent[],
+  pfEnabled = true,
 ) {
   let epf = 0;
   let esic = 0;
@@ -193,6 +214,7 @@ export function computeEmployeeDeductions(
   for (const c of components.filter((x) => x.type === "Deduction")) {
     const n = c.name.toLowerCase();
     if (n.includes("pf")) {
+      if (!pfEnabled) continue; // Without PF → no employee PF deduction
       if (c.calculationType === "% of Basic") {
         epf += Math.round((Math.min(basic, RATES.pfWageCeiling) * c.value) / 100);
       } else if (c.calculationType === "Fixed amount") {
@@ -236,12 +258,13 @@ export async function getActiveSalaryStructureComponents(
 export async function computeSalaryForTenant(
   tenantId: string,
   annualCtc: number,
+  pfEnabled = true,
 ) {
   const components = await getActiveSalaryStructureComponents(tenantId);
   if (components && components.length > 0) {
-    return computeSalaryFromStructure(annualCtc, components);
+    return computeSalaryFromStructure(annualCtc, components, pfEnabled);
   }
-  return computeSalary(annualCtc);
+  return computeSalary(annualCtc, pfEnabled);
 }
 
 // True when a persisted Salary/Payslip record needs re-deriving: the salary
@@ -263,12 +286,13 @@ export function isSalaryStale(
     | null
     | undefined,
   annualCtc: number,
+  pfEnabled = true,
 ): boolean {
   if (!salary) return true;
   if (Math.round(salary.basic ?? 0) !== FIXED_BASIC) return true;
   if ((salary.conveyance ?? 0) > 0) return true;
   if ((salary.medicalAllowance ?? 0) > 0) return true;
-  const expectedGross = computeSalary(annualCtc ?? 0).grossMonthly;
+  const expectedGross = computeSalary(annualCtc ?? 0, pfEnabled).grossMonthly;
   if (Math.round(salary.grossMonthly ?? 0) !== expectedGross) return true;
   if ((salary.esic ?? 0) !== 0) return true;
   if ((salary.professionalTax ?? 0) !== 0) return true;

@@ -115,11 +115,11 @@ export function SalarySlipModal({
                 Deductions
               </div>
               <div className="rounded-b-md border border-slate-200 border-t-0 px-3 py-2">
-                <Line label="Employee EPF (12%)" value={d.epf} negative />
-                <Line label="ESIC (0.75%)" value={d.esic} negative />
-                <Line label="Professional Tax (PT)" value={d.pt} negative />
-                <Line label="Income Tax (TDS)" value={d.tds} negative />
-                <Line label="LOP Deduction" value={d.lop} negative />
+                {d.epf > 0 && <Line label="Employee EPF (12%)" value={d.epf} negative />}
+                {d.esic > 0 && <Line label="ESIC (0.75%)" value={d.esic} negative />}
+                {d.pt > 0 && <Line label="Professional Tax (PT)" value={d.pt} negative />}
+                {d.tds > 0 && <Line label="Income Tax (TDS)" value={d.tds} negative />}
+                {d.lop > 0 && <Line label="LOP Deduction" value={d.lop} negative />}
                 <Line label="Total Deductions" value={d.totalDeductions} strong negative />
               </div>
             </div>

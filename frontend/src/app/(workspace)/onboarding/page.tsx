@@ -232,6 +232,7 @@ const EMPTY_FORM = {
   uan: "",
   bankAccount: "",
   ifsc: "",
+  pfEnabled: true,
 };
 
 export default function OnboardingPage() {
@@ -263,8 +264,8 @@ export default function OnboardingPage() {
 
   const importableRows = rows.filter((r) => r.fullName);
 
-  const setFormField = (key: keyof typeof EMPTY_FORM, value: string) =>
-    setForm((f) => ({ ...f, [key]: value }));
+  const setFormField = (key: keyof typeof EMPTY_FORM, value: string | boolean) =>
+    setForm((f) => ({ ...f, [key]: value } as typeof EMPTY_FORM));
 
   const downloadTemplate = () => {
     const ws = XLSX.utils.aoa_to_sheet([TEMPLATE_HEADERS, ...TEMPLATE_ROWS]);
@@ -600,6 +601,20 @@ export default function OnboardingPage() {
                   </Field>
                   <Field label="Annual CTC (₹)">
                     <Input type="number" value={form.annualCtc} onChange={(e) => setFormField("annualCtc", e.target.value)} placeholder="e.g. 1400000" />
+                  </Field>
+                  <Field label="PF Applicability">
+                    <Select
+                      value={form.pfEnabled ? "with" : "without"}
+                      onValueChange={(v) => setFormField("pfEnabled", v === "with")}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select PF" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="with">With PF (Default)</SelectItem>
+                        <SelectItem value="without">Without PF</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </Field>
                   <Field label="Joining date">
                     <Input type="date" value={form.joiningDate} onChange={(e) => setFormField("joiningDate", e.target.value)} />

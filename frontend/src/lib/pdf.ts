@@ -104,7 +104,7 @@ export function renderPayslip(doc: jsPDF, p: Payslip, period: string, logoAspect
   const company = getCompanyProfile();
   const e = p.earnings;
   const d = p.deductions;
-  const employerPf = Math.round(Math.min(e.basic, 15000) * 0.12);
+  const employerPf = d.epf > 0 ? Math.round(Math.min(e.basic, 15000) * 0.12) : 0;
 
   // ===== Header: logo + company details (left), month (right) =====
   const logoH = 36;
@@ -218,7 +218,7 @@ export function renderPayslip(doc: jsPDF, p: Payslip, period: string, logoAspect
     ["Special Allowance", e.specialAllowance],
   ];
 
-  const deductions: [string, number][] = [
+  const allDeductions: [string, number][] = [
     ["Employee EPF (12%)", d.epf],
     ["Employer PF (12%)", employerPf],
     ["ESIC (0.75%)", d.esic],
@@ -226,6 +226,7 @@ export function renderPayslip(doc: jsPDF, p: Payslip, period: string, logoAspect
     ["Income Tax (TDS)", d.tds],
     ["LOP Deduction", d.lop],
   ];
+  const deductions = allDeductions.filter(([, v]) => v > 0);
 
   const maxRows = Math.max(earnings.length, deductions.length);
   const tableX = MARGIN;
@@ -301,13 +302,17 @@ export function renderPayslip(doc: jsPDF, p: Payslip, period: string, logoAspect
   setFont(doc, "normal");
   doc.setFontSize(7);
   doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
-  text(
-    doc,
-    "Note: Employer PF (12%) is an employer contribution shown for statutory transparency and is not deducted from net pay.",
-    MARGIN,
-    y,
-  );
-  y += 16;
+  if (employerPf > 0) {
+    text(
+      doc,
+      "Note: Employer PF (12%) is an employer contribution shown for statutory transparency and is not deducted from net pay.",
+      MARGIN,
+      y,
+    );
+    y += 16;
+  } else {
+    y += 4;
+  }
 
   // ===== Total net payable bar =====
   const barH = 46;

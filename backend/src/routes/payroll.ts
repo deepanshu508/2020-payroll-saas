@@ -78,9 +78,10 @@ function buildPayslip(
   totalDays: number,
   components?: StructureComponent[] | null
 ) {
+  const pfEnabled = employee.pfEnabled !== false;
   const s = components
-    ? computeSalaryFromStructure(employee.annualCtc ?? 0, components)
-    : employee.salary ?? computeSalary(employee.annualCtc ?? 0);
+    ? computeSalaryFromStructure(employee.annualCtc ?? 0, components, pfEnabled)
+    : employee.salary ?? computeSalary(employee.annualCtc ?? 0, pfEnabled);
   const basic = s.basic ?? 0;
   const hra = s.hra ?? 0;
   const specialAllowance = s.specialAllowance ?? 0;
@@ -90,12 +91,14 @@ function buildPayslip(
   const grossEarnings =
     s.grossMonthly ?? basic + hra + specialAllowance;
 
-  let epf = Math.round(Math.min(basic, RATES.pfWageCeiling) * RATES.pfEmployee);
+  let epf = pfEnabled
+    ? Math.round(Math.min(basic, RATES.pfWageCeiling) * RATES.pfEmployee)
+    : 0;
   let esic = 0;
   let pt = 0;
   let tds = 0;
   if (components) {
-    const d = computeEmployeeDeductions(grossEarnings, basic, components);
+    const d = computeEmployeeDeductions(grossEarnings, basic, components, pfEnabled);
     epf = d.epf;
     esic = d.esic;
     pt = d.pt;
@@ -239,16 +242,17 @@ async function computePayslipsForMonth(
   });
 
   for (const e of employees) {
+    const pfEnabled = e.pfEnabled !== false;
     if (components && components.length > 0) {
-      const s = computeSalaryFromStructure(e.annualCtc ?? 0, components);
+      const s = computeSalaryFromStructure(e.annualCtc ?? 0, components, pfEnabled);
       await prisma.salary.upsert({
         where: { employeeId: e.id },
         update: s,
         create: { employeeId: e.id, tenantId, ...s },
       });
       e.salary = s as any;
-    } else if (isSalaryStale(e.salary, e.annualCtc ?? 0)) {
-      const s = computeSalary(e.annualCtc ?? 0);
+    } else if (isSalaryStale(e.salary, e.annualCtc ?? 0, pfEnabled)) {
+      const s = computeSalary(e.annualCtc ?? 0, pfEnabled);
       await prisma.salary.upsert({
         where: { employeeId: e.id },
         update: s,
@@ -387,12 +391,15 @@ router.get(
     const lopBreakdown: any[] = [];
 
     for (const emp of employees) {
-      const s = emp.salary ?? computeSalary(emp.annualCtc ?? 0);
+      const pfEnabled = emp.pfEnabled !== false;
+      const s = emp.salary ?? computeSalary(emp.annualCtc ?? 0, pfEnabled);
       const gross = s.grossMonthly;
       grossTotal += gross;
 
-      const pfWages = Math.min(s.basic, RATES.pfWageCeiling);
-      pfEmployeeTotal += pfWages * RATES.pfEmployee;
+      if (pfEnabled) {
+        const pfWages = Math.min(s.basic, RATES.pfWageCeiling);
+        pfEmployeeTotal += pfWages * RATES.pfEmployee;
+      }
 
       const lopDays = await computeLopDays(tenantId, emp.id, month);
       lopBreakdown.push({
@@ -619,16 +626,17 @@ router.post(
     });
 
     for (const e of employees) {
+      const pfEnabled = e.pfEnabled !== false;
       if (components && components.length > 0) {
-        const s = computeSalaryFromStructure(e.annualCtc ?? 0, components);
+        const s = computeSalaryFromStructure(e.annualCtc ?? 0, components, pfEnabled);
         await prisma.salary.upsert({
           where: { employeeId: e.id },
           update: s,
           create: { employeeId: e.id, tenantId, ...s },
         });
         e.salary = s as any;
-      } else if (isSalaryStale(e.salary, e.annualCtc ?? 0)) {
-        const s = computeSalary(e.annualCtc ?? 0);
+      } else if (isSalaryStale(e.salary, e.annualCtc ?? 0, pfEnabled)) {
+        const s = computeSalary(e.annualCtc ?? 0, pfEnabled);
         await prisma.salary.upsert({
           where: { employeeId: e.id },
           update: s,

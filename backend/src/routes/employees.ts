@@ -105,6 +105,17 @@ function resolveAnnualCtc(value: unknown, header: string): number {
   return Math.round(num >= 100000 ? num : num * 12);
 }
 
+// Parse a PF-applicability cell ("With PF" / "Without PF" / "Yes" / "No" / …).
+// Defaults to `true` (With PF) when blank or unrecognised.
+function parsePfEnabled(v: unknown): boolean {
+  const s = normalizeKey(v);
+  if (!s) return true;
+  if (["no", "n", "false", "0", "without", "withoutpf", "nopf", "off"].includes(s)) {
+    return false;
+  }
+  return true;
+}
+
 type RowEntry = { key: string; value: string };
 
 function toRowMap(row: unknown): Map<string, RowEntry> {
@@ -154,11 +165,15 @@ function findCtc(map: Map<string, RowEntry>): { value: string; header: string } 
 }
 
 // Compute a salary breakdown using the tenant's active structure when present.
-function salaryFor(ctc: number, components: StructureComponent[] | null) {
+function salaryFor(
+  ctc: number,
+  components: StructureComponent[] | null,
+  pfEnabled = true,
+) {
   if (components && components.length > 0) {
-    return computeSalaryFromStructure(ctc, components);
+    return computeSalaryFromStructure(ctc, components, pfEnabled);
   }
-  return computeSalary(ctc);
+  return computeSalary(ctc, pfEnabled);
 }
 
 // Normalize a loose joining-date value (ISO, dd/mm/yyyy, Excel serial, etc.).
@@ -201,6 +216,7 @@ type OnboardRow = {
   bankName: string;
   gender: string;
   employeeCode: string;
+  pfEnabled: boolean;
 };
 
 // Flexible, auto-healing normalization of a raw Excel/CSV row. Only the name is
@@ -241,6 +257,12 @@ function normalizeRow(row: unknown): OnboardRow | null {
     bankName: pick(map, ["bank name", "bank"]),
     gender: pick(map, ["gender"]) || "Not specified",
     employeeCode: pick(map, ["employee code", "emp code", "employee id", "code", "emp id"]),
+    pfEnabled: parsePfEnabled(
+      pick(map, [
+        "pf", "pf enabled", "pf applicable", "pf applicability", "with pf",
+        "without pf", "pf mode", "pf enabled?", "pf status",
+      ])
+    ),
   };
 }
 
@@ -282,6 +304,7 @@ const updateSchema = z.object({
   pan: z.string().optional(),
   uan: z.string().optional(),
   ctc: z.coerce.number().positive("CTC must be positive").optional(),
+  pfEnabled: z.boolean().optional(),
 });
 
 // ---------------------------- Routes ----------------------------
@@ -382,6 +405,7 @@ router.post(
           if (row.ifsc) profile.ifsc = row.ifsc;
           if (row.bankName) profile.bankName = row.bankName;
           profile.annualCtc = row.annualCtc;
+          profile.pfEnabled = row.pfEnabled;
 
           employee = await tx.employee.update({
             where: { id: existing.id },
@@ -390,7 +414,7 @@ router.post(
 
           // Always overwrite the employee's salary rows with the freshly
           // computed breakdown so a stale ₹0 record can't mask the real CTC.
-          const salary = salaryFor(row.annualCtc, components);
+          const salary = salaryFor(row.annualCtc, components, row.pfEnabled);
           const updated = await tx.salary.updateMany({
             where: { employeeId: employee.id },
             data: salary,
@@ -408,7 +432,7 @@ router.post(
             row.employeeCode || `${info.prefix}${String(seq).padStart(4, "0")}`;
           const email =
             row.email || buildEmail(row.fullName, seq, tenant?.domain);
-          const salary = salaryFor(row.annualCtc, components);
+          const salary = salaryFor(row.annualCtc, components, row.pfEnabled);
 
           employee = await tx.employee.create({
             data: {
@@ -436,6 +460,7 @@ router.post(
               ifsc: row.ifsc || null,
               accountHolder: row.fullName,
               annualCtc: row.annualCtc,
+              pfEnabled: row.pfEnabled,
             },
           });
 
@@ -496,7 +521,7 @@ router.post(
     const email = row.email || buildEmail(row.fullName, seq, tenant?.domain);
     const { firstName, lastName } = splitName(row.fullName);
     const components = await getActiveSalaryStructureComponents(tenantId);
-    const salary = salaryFor(row.annualCtc, components);
+    const salary = salaryFor(row.annualCtc, components, row.pfEnabled);
 
     const employee = await prisma.employee.create({
       data: {
@@ -524,6 +549,7 @@ router.post(
         ifsc: row.ifsc || null,
         accountHolder: row.fullName,
         annualCtc: row.annualCtc,
+        pfEnabled: row.pfEnabled,
       },
     });
 
@@ -559,7 +585,7 @@ router.post(
 
     const employees = await prisma.employee.findMany({
       where: { tenantId },
-      select: { id: true, annualCtc: true },
+      select: { id: true, annualCtc: true, pfEnabled: true },
     });
 
     const components = await getActiveSalaryStructureComponents(tenantId);
@@ -567,7 +593,7 @@ router.post(
     let updated = 0;
     await prisma.$transaction(async (tx) => {
       for (const e of employees) {
-        const s = salaryFor(e.annualCtc ?? 0, components);
+        const s = salaryFor(e.annualCtc ?? 0, components, e.pfEnabled !== false);
         await tx.salary.upsert({
           where: { employeeId: e.id },
           update: s,
@@ -698,22 +724,28 @@ router.patch(
     if (data.uan !== undefined) profile.uan = data.uan;
     if (data.bankAccount !== undefined) profile.accountNumber = data.bankAccount;
     if (data.ifsc !== undefined) profile.ifsc = data.ifsc;
+    if (data.pfEnabled !== undefined) profile.pfEnabled = data.pfEnabled;
 
     const updated = await prisma.employee.update({
       where: { id: existing.id },
       data: profile,
     });
 
-    // Recalculate salary structure & log a revision when the CTC changes.
+    // Recalculate salary structure & log a revision when the CTC or PF
+    // applicability changes.
     const beforeCtc = existing.salary?.annualCTC ?? existing.annualCtc ?? 0;
     let salary = existing.salary;
 
-    if (
-      data.ctc !== undefined &&
-      Math.round(data.ctc) !== Math.round(beforeCtc)
-    ) {
+    const effectivePf = data.pfEnabled ?? existing.pfEnabled ?? true;
+    const ctcChanged =
+      data.ctc !== undefined && Math.round(data.ctc) !== Math.round(beforeCtc);
+    const pfChanged =
+      data.pfEnabled !== undefined && data.pfEnabled !== (existing.pfEnabled ?? true);
+
+    if (ctcChanged || pfChanged) {
+      const newCtc = data.ctc !== undefined ? data.ctc : beforeCtc;
       const components = await getActiveSalaryStructureComponents(tenantId);
-      const structure = salaryFor(data.ctc, components);
+      const structure = salaryFor(newCtc, components, effectivePf);
       salary = await prisma.salary.upsert({
         where: { employeeId: existing.id },
         update: structure,
@@ -721,7 +753,7 @@ router.patch(
       });
       await prisma.employee.update({
         where: { id: existing.id },
-        data: { annualCtc: data.ctc },
+        data: { annualCtc: newCtc, pfEnabled: effectivePf },
       });
 
       await writeAudit({
@@ -735,6 +767,7 @@ router.patch(
           annualCTC: beforeCtc,
           grossMonthly: existing.salary?.grossMonthly ?? null,
           basic: existing.salary?.basic ?? null,
+          pfEnabled: existing.pfEnabled ?? true,
         },
         afterState: {
           annualCTC: structure.annualCTC,
@@ -742,6 +775,8 @@ router.patch(
           basic: structure.basic,
           hra: structure.hra,
           specialAllowance: structure.specialAllowance,
+          employerPf: structure.employerPf,
+          pfEnabled: effectivePf,
         },
         ipAddress: clientIp(req),
       });

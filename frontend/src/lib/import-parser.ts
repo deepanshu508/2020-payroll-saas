@@ -65,6 +65,17 @@ function toDigits(v: unknown): string {
   return s.replace(/[^0-9]/g, "");
 }
 
+// Parse a PF-applicability cell ("With PF" / "Without PF" / "Yes" / "No" / …).
+// Defaults to `true` (With PF) when blank or unrecognised.
+function parsePfEnabled(v: unknown): boolean {
+  const s = normalizeKey(v);
+  if (!s) return true;
+  if (["no", "n", "false", "0", "without", "withoutpf", "nopf", "off"].includes(s)) {
+    return false;
+  }
+  return true;
+}
+
 function resolveCtc(
   value: unknown,
   header: string
@@ -150,6 +161,7 @@ const CANONICAL: Record<string, string[]> = {
   ifsc: ["ifsc", "ifsc code", "bank ifsc"],
   bankName: ["bank name", "bank"],
   gender: ["gender"],
+  pf: ["pf", "pf enabled", "pf applicable", "pf applicability", "with pf", "without pf", "pf mode", "pf status"],
   employeeCode: ["employee code", "emp code", "employee id", "code", "emp id"],
   location: ["location", "city"],
 };
@@ -216,6 +228,7 @@ export interface ImportMappedRow {
   ifsc: string;
   bankName: string;
   gender: string;
+  pfEnabled: boolean;
   employeeCode: string;
 }
 
@@ -263,6 +276,7 @@ function mapRow(
     ifsc: strOf("ifsc"),
     bankName: strOf("bankName"),
     gender: strOf("gender"),
+    pfEnabled: parsePfEnabled(rawOf("pf")),
     employeeCode: strOf("employeeCode"),
   };
 }
@@ -290,6 +304,7 @@ export function toPayload(row: ImportMappedRow) {
     ifsc: row.ifsc,
     bankName: row.bankName,
     gender: row.gender,
+    pfEnabled: row.pfEnabled,
     employeeCode: row.employeeCode,
   };
 }
