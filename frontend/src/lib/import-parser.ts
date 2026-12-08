@@ -93,13 +93,38 @@ function resolveCtc(
   return { monthlyCtc: Math.round(num), annualCtc: Math.round(num * 12) };
 }
 
+function toDateString(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${dd}`;
+}
+
 function normalizeDate(v: unknown): string {
-  if (v instanceof Date) return v.toISOString().slice(0, 10);
+  if (v instanceof Date) return toDateString(v);
   if (typeof v === "number" && isFinite(v)) {
-    const d = new Date(Math.round((v - 25569) * 86400 * 1000));
-    return isNaN(d.getTime()) ? "" : d.toISOString().slice(0, 10);
+    if (v > 20000 && v < 60000) {
+      const d = new Date(Math.round((v - 25569) * 86400 * 1000));
+      return isNaN(d.getTime()) ? "" : d.toISOString().slice(0, 10);
+    }
+    return "";
   }
-  return text(v).slice(0, 10);
+  const s = text(v);
+  if (!s) return "";
+  // Human-readable dates like "16 June 2025".
+  const direct = new Date(s);
+  if (!isNaN(direct.getTime())) return toDateString(direct);
+  const m = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})$/);
+  if (m) {
+    const dd = Number(m[1]);
+    const mm = Number(m[2]);
+    let yy = Number(m[3]);
+    if (yy < 100) yy = 2000 + yy;
+    return `${String(yy).padStart(4, "0")}-${String(mm).padStart(2, "0")}-${String(
+      dd
+    ).padStart(2, "0")}`;
+  }
+  return "";
 }
 
 const CANONICAL: Record<string, string[]> = {
@@ -272,12 +297,29 @@ export function toPayload(row: ImportMappedRow) {
 export async function parseImportFile(file: File): Promise<ImportResult> {
   const buf = await file.arrayBuffer();
   const wb = XLSX.read(buf, { type: "array", cellDates: true });
-  const ws = wb.Sheets[wb.SheetNames[0]];
-  if (!ws) throw new Error("No sheet found in file");
+  if (!wb.SheetNames.length) throw new Error("No sheets found in file");
 
-  const json = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, {
-    defval: "",
-  });
+  // Pick the sheet whose header row matches the most known employee fields, so
+  // workbooks with a cover/title sheet (or the real data living on "Sheet2")
+  // parse the correct sheet instead of blindly reading the first one.
+  let bestRows: Record<string, unknown>[] = [];
+  let bestScore = -1;
+
+  for (const name of wb.SheetNames) {
+    const json = XLSX.utils.sheet_to_json<Record<string, unknown>>(
+      wb.Sheets[name],
+      { defval: "" }
+    );
+    if (!json.length) continue;
+    const { headerFor } = buildHeaderMap(Object.keys(json[0] ?? {}));
+    const score = Object.keys(headerFor).length;
+    if (score > bestScore) {
+      bestScore = score;
+      bestRows = json;
+    }
+  }
+
+  const json = bestRows;
   if (!json.length) throw new Error("No rows found in file");
 
   const headers = Object.keys(json[0] ?? {});
