@@ -220,11 +220,11 @@ export function renderPayslip(doc: jsPDF, p: Payslip, period: string, logoAspect
 
   const allDeductions: [string, number][] = [
     ["Employee EPF (12%)", d.epf],
+    [`LOP Deduction (${p.lopDays} days)`, d.lop],
     ["Employer PF (12%)", employerPf],
     ["ESIC (0.75%)", d.esic],
     ["Professional Tax", d.pt],
     ["Income Tax (TDS)", d.tds],
-    ["LOP Deduction", d.lop],
   ];
   const deductions = allDeductions.filter(([, v]) => v > 0);
 

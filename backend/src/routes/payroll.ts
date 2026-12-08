@@ -84,37 +84,53 @@ function buildPayslip(
     : employee.salary ?? computeSalary(employee.annualCtc ?? 0, pfEnabled);
 
   const paidDays = totalDays - lopDays;
-  // Prorate earnings by paidDays / totalDays so partial-month employees are
-  // paid strictly for the days they worked (fractional days supported).
   const ratio =
     totalDays > 0 ? Math.max(0, Math.min(1, paidDays / totalDays)) : 0;
 
-  const basic = Math.round((s.basic ?? 0) * ratio);
-  const hra = Math.round((s.hra ?? 0) * ratio);
-  const specialAllowance = Math.round((s.specialAllowance ?? 0) * ratio);
-  const conveyance = Math.round((s.conveyance ?? 0) * ratio);
-  const medicalAllowance = Math.round((s.medicalAllowance ?? 0) * ratio);
-  const otherAllowance = Math.round((s.otherAllowance ?? 0) * ratio);
-  const grossEarnings =
-    basic + hra + specialAllowance + conveyance + medicalAllowance + otherAllowance;
+  // Full standard (30-day) monthly figures — shown in EARNINGS on the slip.
+  const fullBasic = s.basic ?? 0;
+  const fullHra = s.hra ?? 0;
+  const fullSpecialAllowance = s.specialAllowance ?? 0;
+  const fullConveyance = s.conveyance ?? 0;
+  const fullMedicalAllowance = s.medicalAllowance ?? 0;
+  const fullOtherAllowance = s.otherAllowance ?? 0;
+  const fullGross =
+    fullBasic +
+    fullHra +
+    fullSpecialAllowance +
+    fullConveyance +
+    fullMedicalAllowance +
+    fullOtherAllowance;
+
+  // Earned (prorated) figures — used only to derive deductions & LOP amount.
+  const earnedBasic = Math.round(fullBasic * ratio);
+  const earnedGross =
+    Math.round(fullBasic * ratio) +
+    Math.round(fullHra * ratio) +
+    Math.round(fullSpecialAllowance * ratio) +
+    Math.round(fullConveyance * ratio) +
+    Math.round(fullMedicalAllowance * ratio) +
+    Math.round(fullOtherAllowance * ratio);
+
+  // LOP deduction = full gross minus earned gross (0 when fully paid).
+  const lopDeduction = Math.max(0, fullGross - earnedGross);
 
   let epf = pfEnabled
-    ? Math.round(Math.min(basic, RATES.pfWageCeiling) * RATES.pfEmployee)
+    ? Math.round(Math.min(earnedBasic, RATES.pfWageCeiling) * RATES.pfEmployee)
     : 0;
   let esic = 0;
   let pt = 0;
   let tds = 0;
   if (components) {
-    const d = computeEmployeeDeductions(grossEarnings, basic, components, pfEnabled);
+    const d = computeEmployeeDeductions(earnedGross, earnedBasic, components, pfEnabled);
     epf = d.epf;
     esic = d.esic;
     pt = d.pt;
     tds = d.tds;
   }
 
-  const lopDeduction = 0;
   const totalDeductions = epf + esic + pt + tds + lopDeduction;
-  const netPay = Math.max(0, Math.round(grossEarnings - totalDeductions));
+  const netPay = Math.max(0, Math.round(fullGross - totalDeductions));
 
   return {
     employeeId: employee.id,
@@ -131,13 +147,13 @@ function buildPayslip(
     bankName: employee.bankName ?? "",
     paidDays,
     lopDays,
-    basic,
-    hra,
-    specialAllowance,
-    conveyance,
-    medicalAllowance,
-    otherAllowance,
-    grossEarnings,
+    basic: fullBasic,
+    hra: fullHra,
+    specialAllowance: fullSpecialAllowance,
+    conveyance: fullConveyance,
+    medicalAllowance: fullMedicalAllowance,
+    otherAllowance: fullOtherAllowance,
+    grossEarnings: fullGross,
     epf,
     esic,
     pt,
@@ -169,6 +185,11 @@ function toPayslipShape(p: any, period?: string, month?: string) {
     lopDays: p.lopDays,
     period: period ?? p.payrollRun?.period,
     month: month ?? p.payrollRun?.month,
+    // Full standard (30-day) monthly figures, shown in EARNINGS.
+    fullBasic: p.basic,
+    fullHra: p.hra,
+    fullSpecialAllowance: p.specialAllowance,
+    fullGross: p.grossEarnings,
     earnings: {
       basic: p.basic,
       hra: p.hra,
