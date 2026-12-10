@@ -53,29 +53,62 @@ export function defaultForm(): OfferLetterForm {
   };
 }
 
-// Build the Annexure-I rows from a Monthly CTC and PF mode. Every numeric cell
-// remains user-editable after this seed.
+// Build the Annexure-I rows from a Monthly CTC and PF mode, mirroring the
+// Salary Slip's fixed-Basic structure so both documents always agree.
+//
+//   basic       = min(15000, monthlyCtc)
+//   employerPf  = 1800 when "With PF", else 0
+//   employeePf  = 1800 when "With PF", else 0
+//   remaining   = max(0, monthlyCtc - basic - employerPf)
+//   hra         = round(remaining * 0.40)
+//   special     = max(0, remaining - hra)
+//
+// Every numeric cell remains user-editable after this seed.
 export function computeAnnexure(monthlyCtc: number, pfMode: "with" | "without"): AnnexureRow[] {
   const ctc = Math.max(0, Number(monthlyCtc) || 0);
-  const basic = Math.round(ctc * 0.5);
-  const hra = Math.round(basic * 0.5);
-  const bonus = Math.min(3000, Math.max(0, ctc - basic - hra));
-  const special = Math.max(0, ctc - basic - hra - bonus);
-  const epf = pfMode === "with" ? 1875 : 0;
-  const employerPf = pfMode === "with" ? 1875 : 0;
+  const basic = Math.min(15000, ctc);
+  const employerPf = pfMode === "with" ? 1800 : 0;
+  const employeePf = pfMode === "with" ? 1800 : 0;
+  const remaining = Math.max(0, ctc - basic - employerPf);
+  const hra = Math.round(remaining * 0.4);
+  const special = Math.max(0, remaining - hra);
 
   return [
     { head: "Basic", monthly: basic, annual: basic * 12, editable: true },
     { head: "HRA", monthly: hra, annual: hra * 12, editable: true },
-    { head: "Statutory Bonus", monthly: bonus, annual: bonus * 12, editable: true },
     { head: "Special Allowance", monthly: special, annual: special * 12, editable: true },
-    { head: "Employee Provident Fund", monthly: epf, annual: epf * 12, editable: true },
+    { head: "Employee Provident Fund", monthly: employeePf, annual: employeePf * 12, editable: true },
     { head: "Employer Provident Fund", monthly: employerPf, annual: employerPf * 12, editable: true },
   ];
 }
 
+// Gross Earnings = Basic + HRA + Special Allowance (every row except PF).
 export function annexureGross(rows: AnnexureRow[]): number {
-  return rows.reduce((s, r) => s + (Number(r.monthly) || 0), 0);
+  return rows
+    .filter((r) => !(PF_HEADS as readonly string[]).includes(r.head))
+    .reduce((s, r) => s + (Number(r.monthly) || 0), 0);
+}
+
+export function annexureEmployerPf(rows: AnnexureRow[]): number {
+  return rows
+    .filter((r) => r.head === "Employer Provident Fund")
+    .reduce((s, r) => s + (Number(r.monthly) || 0), 0);
+}
+
+export function annexureEmployeePf(rows: AnnexureRow[]): number {
+  return rows
+    .filter((r) => r.head === "Employee Provident Fund")
+    .reduce((s, r) => s + (Number(r.monthly) || 0), 0);
+}
+
+// Total CTC = Gross Earnings + Employer PF.
+export function annexureTotalCtc(rows: AnnexureRow[]): number {
+  return annexureGross(rows) + annexureEmployerPf(rows);
+}
+
+// Net In-Hand = Gross Earnings - Employee PF.
+export function annexureNetInHand(rows: AnnexureRow[]): number {
+  return annexureGross(rows) - annexureEmployeePf(rows);
 }
 
 // Rows actually shown in Annexure-I: when "Without PF" the PF lines are omitted.
@@ -526,19 +559,29 @@ export async function generateOfferLetterPdf(
     ty += rowH;
   }
 
-  // Gross row
-  const gross = annexureGross(rows);
-  doc.setFillColor(HEADER_BG[0], HEADER_BG[1], HEADER_BG[2]);
-  doc.rect(tableX, ty, tableW, rowH + 4, "F");
-  doc.setDrawColor(BORDER[0], BORDER[1], BORDER[2]);
-  doc.rect(tableX, ty, tableW, rowH + 4);
-  setFont(doc, "bold");
-  doc.setFontSize(9.5);
-  doc.setTextColor(INK[0], INK[1], INK[2]);
-  doc.text("Gross (In Hand)", tableX + 10, ty + 17);
-  doc.text(gross.toLocaleString("en-IN"), tableX + colHeadW + colNumW - 10, ty + 17, { align: "right" });
-  doc.text((gross * 12).toLocaleString("en-IN"), tableX + tableW - 10, ty + 17, { align: "right" });
-  ty += rowH + 30;
+  // Summary rows: Gross Earnings, Total CTC, Net In-Hand.
+  const summaryRows: [string, number][] = [
+    ["Gross Earnings", annexureGross(rows)],
+    ["Total CTC", annexureTotalCtc(rows)],
+    ["Net In-Hand", annexureNetInHand(rows)],
+  ];
+  for (const [label, value] of summaryRows) {
+    doc.setFillColor(HEADER_BG[0], HEADER_BG[1], HEADER_BG[2]);
+    doc.rect(tableX, ty, tableW, rowH, "F");
+    doc.setDrawColor(BORDER[0], BORDER[1], BORDER[2]);
+    doc.setLineWidth(0.6);
+    doc.rect(tableX, ty, tableW, rowH);
+    doc.line(tableX + colHeadW, ty, tableX + colHeadW, ty + rowH);
+    doc.line(tableX + colHeadW + colNumW, ty, tableX + colHeadW + colNumW, ty + rowH);
+    setFont(doc, "bold");
+    doc.setFontSize(9.5);
+    doc.setTextColor(INK[0], INK[1], INK[2]);
+    doc.text(label, tableX + 10, ty + 16);
+    doc.text(value.toLocaleString("en-IN"), tableX + colHeadW + colNumW - 10, ty + 16, { align: "right" });
+    doc.text((value * 12).toLocaleString("en-IN"), tableX + tableW - 10, ty + 16, { align: "right" });
+    ty += rowH;
+  }
+  ty += 30;
 
   // Documents to be submitted
   setFont(doc, "bold");

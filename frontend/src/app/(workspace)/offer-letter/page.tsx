@@ -25,11 +25,12 @@ import {
   defaultForm,
   computeAnnexure,
   annexureGross,
+  annexureTotalCtc,
+  annexureNetInHand,
   ctcInWords,
   formatMonthlyCtc,
   offerLetterClauses,
   JOINING_DOCUMENTS,
-  PF_HEADS,
   visibleAnnexureRows,
   SIGNATORY,
   BRAND_NAME,
@@ -121,6 +122,7 @@ function OfferLetterGenerator() {
   const applyEmployee = (e: any) => {
     const annual = e.salary?.annualCTC ?? e.annualCtc ?? 0;
     const monthly = annual > 0 ? Math.round(annual / 12) : 0;
+    const pfMode: "with" | "without" = e.pfEnabled !== false ? "with" : "without";
     const name = `${e.firstName ?? ""} ${e.lastName ?? ""}`.trim();
     setForm((f) => ({
       ...f,
@@ -132,7 +134,8 @@ function OfferLetterGenerator() {
       doj: e.dateOfJoining?.slice(0, 10) ?? "",
       designation: e.designation ?? "",
       monthlyCtc: monthly,
-      annexure: computeAnnexure(monthly, f.pfMode),
+      pfMode,
+      annexure: computeAnnexure(monthly, pfMode),
     }));
     setSalutationTouched(false);
   };
@@ -158,13 +161,7 @@ function OfferLetterGenerator() {
     setForm((f) => ({
       ...f,
       pfMode: mode,
-      annexure: f.annexure.map((r) => {
-        if (PF_HEADS.includes(r.head as any)) {
-          const monthly = mode === "with" ? 1875 : 0;
-          return { ...r, monthly, annual: monthly * 12 };
-        }
-        return r;
-      }),
+      annexure: computeAnnexure(f.monthlyCtc, mode),
     }));
   };
 
@@ -174,12 +171,12 @@ function OfferLetterGenerator() {
       const annexure = f.annexure.map((r) =>
         r.head === head ? { ...r, monthly, annual: monthly * 12 } : r
       );
-      const newGross = annexureGross(annexure);
-      const outOfSync = f.monthlyCtc === 0 || Math.abs(f.monthlyCtc - newGross) > 0.5;
+      const newCtc = annexureTotalCtc(annexure);
+      const outOfSync = f.monthlyCtc === 0 || Math.abs(f.monthlyCtc - newCtc) > 0.5;
       return {
         ...f,
         annexure,
-        monthlyCtc: outOfSync ? newGross : f.monthlyCtc,
+        monthlyCtc: outOfSync ? newCtc : f.monthlyCtc,
       };
     });
   };
@@ -231,7 +228,10 @@ function OfferLetterGenerator() {
   };
 
   const payload = buildPayload();
-  const gross = annexureGross(form.annexure);
+  const rows = visibleAnnexureRows(payload);
+  const grossEarnings = annexureGross(rows);
+  const totalCtc = annexureTotalCtc(rows);
+  const netInHand = annexureNetInHand(rows);
 
   return (
     <div>
@@ -362,7 +362,7 @@ function OfferLetterGenerator() {
                   <span className="text-right">Monthly</span>
                   <span className="text-right">Annual</span>
                 </div>
-                {form.annexure.map((r) => (
+                {rows.map((r) => (
                   <div key={r.head} className="grid grid-cols-[1fr_88px_88px] items-center border-t border-slate-100 px-3 py-1.5">
                     <span className="text-[12px] text-foreground">{r.head}</span>
                     <input
@@ -377,11 +377,9 @@ function OfferLetterGenerator() {
                     </span>
                   </div>
                 ))}
-                <div className="grid grid-cols-[1fr_88px_88px] items-center border-t border-slate-200 bg-[#F8FAFC] px-3 py-2">
-                  <span className="text-[12px] font-semibold text-foreground">Gross (In Hand)</span>
-                  <span className="text-right text-[13px] font-semibold tabular-nums">{gross.toLocaleString("en-IN")}</span>
-                  <span className="text-right text-[13px] font-semibold tabular-nums">{(gross * 12).toLocaleString("en-IN")}</span>
-                </div>
+                <SummaryRow label="Gross Earnings" monthly={grossEarnings} />
+                <SummaryRow label="Total CTC" monthly={totalCtc} />
+                <SummaryRow label="Net In-Hand" monthly={netInHand} />
               </div>
             </CardContent>
           </Card>
@@ -415,10 +413,22 @@ function GridField({ label, children }: { label: string; children: React.ReactNo
   );
 }
 
+function SummaryRow({ label, monthly }: { label: string; monthly: number }) {
+  return (
+    <div className="grid grid-cols-[1fr_88px_88px] items-center border-t border-slate-200 bg-[#F8FAFC] px-3 py-2">
+      <span className="text-[12px] font-semibold text-foreground">{label}</span>
+      <span className="text-right text-[13px] font-semibold tabular-nums">{monthly.toLocaleString("en-IN")}</span>
+      <span className="text-right text-[13px] font-semibold tabular-nums">{(monthly * 12).toLocaleString("en-IN")}</span>
+    </div>
+  );
+}
+
 function PreviewDocument({ payload }: { payload: OfferLetterForm }) {
   const clauses = offerLetterClauses(payload);
   const rows = visibleAnnexureRows(payload);
-  const gross = annexureGross(rows);
+  const grossEarnings = annexureGross(rows);
+  const totalCtc = annexureTotalCtc(rows);
+  const netInHand = annexureNetInHand(rows);
   return (
     <div className="font-serif text-[13px] leading-relaxed text-[#1f2937]">
       {/* Letterhead */}
@@ -507,9 +517,19 @@ function PreviewDocument({ payload }: { payload: OfferLetterForm }) {
               </div>
             ))}
             <div className="grid grid-cols-[1fr_100px_100px] border-t border-slate-200 bg-[#F8FAFC] px-3 py-1.5 text-[12px] font-semibold">
-              <span>Gross (In Hand)</span>
-              <span className="text-right tabular-nums">{gross.toLocaleString("en-IN")}</span>
-              <span className="text-right tabular-nums">{(gross * 12).toLocaleString("en-IN")}</span>
+              <span>Gross Earnings</span>
+              <span className="text-right tabular-nums">{grossEarnings.toLocaleString("en-IN")}</span>
+              <span className="text-right tabular-nums">{(grossEarnings * 12).toLocaleString("en-IN")}</span>
+            </div>
+            <div className="grid grid-cols-[1fr_100px_100px] border-t border-slate-200 bg-[#F8FAFC] px-3 py-1.5 text-[12px] font-semibold">
+              <span>Total CTC</span>
+              <span className="text-right tabular-nums">{totalCtc.toLocaleString("en-IN")}</span>
+              <span className="text-right tabular-nums">{(totalCtc * 12).toLocaleString("en-IN")}</span>
+            </div>
+            <div className="grid grid-cols-[1fr_100px_100px] border-t border-slate-200 bg-[#F8FAFC] px-3 py-1.5 text-[12px] font-semibold">
+              <span>Net In-Hand</span>
+              <span className="text-right tabular-nums">{netInHand.toLocaleString("en-IN")}</span>
+              <span className="text-right tabular-nums">{(netInHand * 12).toLocaleString("en-IN")}</span>
             </div>
           </div>
         </div>
