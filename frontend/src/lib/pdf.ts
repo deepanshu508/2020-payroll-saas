@@ -104,7 +104,9 @@ export function renderPayslip(doc: jsPDF, p: Payslip, period: string, logoAspect
   const company = getCompanyProfile();
   const e = p.earnings;
   const d = p.deductions;
-  const employerPf = d.epf > 0 ? Math.round(Math.min(e.basic, 15000) * 0.12) : 0;
+  const employerPf =
+    d.employerPf ??
+    (d.epf > 0 ? Math.round(Math.min(e.basic, 15000) * 0.12) : 0);
 
   // ===== Header: logo + company details (left), month (right) =====
   const logoH = 36;
@@ -217,6 +219,7 @@ export function renderPayslip(doc: jsPDF, p: Payslip, period: string, logoAspect
     ["HRA", e.hra],
     ["Special Allowance", e.specialAllowance],
   ];
+  if (e.bonus) earnings.push(["Bonus / Incentive", e.bonus]);
 
   const allDeductions: [string, number][] = [
     ["Employee EPF (12%)", d.epf],
@@ -226,6 +229,7 @@ export function renderPayslip(doc: jsPDF, p: Payslip, period: string, logoAspect
     ["Professional Tax", d.pt],
     ["Income Tax (TDS)", d.tds],
   ];
+  if (d.other) allDeductions.push(["Other Deductions", d.other]);
   const deductions = allDeductions.filter(([, v]) => v > 0);
 
   const maxRows = Math.max(earnings.length, deductions.length);

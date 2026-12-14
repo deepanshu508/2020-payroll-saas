@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   Loader2,
   FileSpreadsheet,
+  FileClock,
 } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
@@ -32,6 +33,7 @@ import { apiFetch } from "@/lib/api";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { PayslipsDrawer } from "@/components/payroll/payslips-drawer";
+import { BackdatedPayslipModal } from "@/components/payroll/backdated-payslip-modal";
 import { ImportSheetDialog } from "@/components/attendance/import-sheet-dialog";
 import {
   Select,
@@ -110,6 +112,7 @@ export default function PayrollPage() {
   const [selectedPeriod, setSelectedPeriod] = React.useState("November 2026");
   const [selectedMonth, setSelectedMonth] = React.useState("2026-11");
   const [importOpen, setImportOpen] = React.useState(false);
+  const [backdatedOpen, setBackdatedOpen] = React.useState(false);
 
   const openPayslips = (run: PayrollRun) => {
     setPayslipsRun(run);
@@ -199,6 +202,13 @@ export default function PayrollPage() {
         description={`Process the ${selectedPeriod} payroll cycle`}
         actions={
           <>
+            <Button
+              variant="outline"
+              onClick={() => setBackdatedOpen(true)}
+            >
+              <FileClock className="h-4 w-4" strokeWidth={1.5} />
+              Backdated Payslip
+            </Button>
             <Button variant="outline" onClick={() => setImportOpen(true)}>
               <FileSpreadsheet className="h-4 w-4" strokeWidth={1.5} />
               Upload Attendance Sheet
@@ -418,6 +428,11 @@ export default function PayrollPage() {
         onOpenChange={setImportOpen}
         defaultMonth={selectedMonth}
         onImported={loadRuns}
+      />
+
+      <BackdatedPayslipModal
+        open={backdatedOpen}
+        onOpenChange={setBackdatedOpen}
       />
     </div>
   );

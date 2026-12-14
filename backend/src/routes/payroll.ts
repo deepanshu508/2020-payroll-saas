@@ -844,6 +844,125 @@ router.post(
   })
 );
 
+const backdatedPayslipSchema = z.object({
+  employeeId: z.string().optional().nullable(),
+  employeeCode: z.string().default(""),
+  name: z.string().min(1, "Employee name is required"),
+  designation: z.string().default(""),
+  department: z.string().default(""),
+  dateOfJoining: z.string().optional().nullable(),
+  pan: z.string().optional().nullable(),
+  uan: z.string().optional().nullable(),
+  esicNumber: z.string().optional().nullable(),
+  bankAccount: z.string().optional().nullable(),
+  ifsc: z.string().optional().nullable(),
+  bankName: z.string().optional().nullable(),
+  month: z.string().regex(/^\d{4}-\d{2}$/, "Invalid month"),
+  paymentDate: z.string().optional().nullable(),
+  totalDays: z.coerce.number().int().positive(),
+  paidDays: z.coerce.number().min(0),
+  lopDays: z.coerce.number().min(0),
+  basic: z.coerce.number().min(0),
+  hra: z.coerce.number().min(0),
+  specialAllowance: z.coerce.number().min(0),
+  bonus: z.coerce.number().min(0).default(0),
+  medicalAllowance: z.coerce.number().min(0).default(0),
+  epf: z.coerce.number().min(0).default(0),
+  employerPf: z.coerce.number().min(0).default(0),
+  esic: z.coerce.number().min(0).default(0),
+  pt: z.coerce.number().min(0).default(0),
+  tds: z.coerce.number().min(0).default(0),
+  lopDeduction: z.coerce.number().min(0).default(0),
+  otherDeductions: z.coerce.number().min(0).default(0),
+});
+
+// Save a backdated payslip without touching the active payroll run. Supports
+// manual / ex-employee entry (employeeId is optional) and tags the record
+// with `isBackdated` + the backdated month and payment date for the PDF.
+router.post(
+  "/backdated-payslip",
+  asyncHandler(async (req, res) => {
+    const tenantId = (req as any).tenantId as string;
+    const actor = (req as any).actor;
+    const d = backdatedPayslipSchema.parse(req.body);
+
+    const grossEarnings = Math.round(
+      d.basic + d.hra + d.specialAllowance + d.bonus + d.medicalAllowance
+    );
+    const totalDeductions = Math.round(
+      d.epf + d.esic + d.pt + d.tds + d.lopDeduction + d.otherDeductions
+    );
+    const netPay = Math.max(0, grossEarnings - totalDeductions);
+
+    const toDate = (v: string | null | undefined): Date | null => {
+      if (!v) return null;
+      const dt = new Date(v);
+      return isNaN(dt.getTime()) ? null : dt;
+    };
+
+    const record = await prisma.payslip.create({
+      data: {
+        tenantId,
+        payrollRunId: null,
+        employeeId: d.employeeId ?? null,
+        employeeCode: d.employeeCode || "—",
+        name: d.name,
+        department: d.department || "—",
+        designation: d.designation || "—",
+        dateOfJoining: toDate(d.dateOfJoining),
+        pan: d.pan || null,
+        uan: d.uan || null,
+        esicNumber: d.esicNumber || null,
+        bankAccount: d.bankAccount || null,
+        ifsc: d.ifsc || null,
+        bankName: d.bankName || null,
+        paidDays: d.paidDays,
+        lopDays: d.lopDays,
+        basic: d.basic,
+        hra: d.hra,
+        specialAllowance: d.specialAllowance,
+        conveyance: 0,
+        medicalAllowance: d.medicalAllowance,
+        otherAllowance: 0,
+        bonus: d.bonus,
+        grossEarnings,
+        epf: d.epf,
+        employerPf: d.employerPf,
+        esic: d.esic,
+        pt: d.pt,
+        tds: d.tds,
+        lopDeduction: d.lopDeduction,
+        otherDeductions: d.otherDeductions,
+        totalDeductions,
+        netPay,
+        status: "Generated",
+        isBackdated: true,
+        month: d.month,
+        paymentDate: toDate(d.paymentDate),
+      },
+    });
+
+    await writeAudit({
+      tenantId,
+      actorName: actor.name,
+      actorRole: actor.role,
+      action: "PAYSLIP_BACKDATED",
+      entityType: "Payslip",
+      entityId: record.id,
+      afterState: {
+        employeeCode: record.employeeCode,
+        name: record.name,
+        month: record.month,
+        paymentDate: record.paymentDate,
+        netPay: record.netPay,
+      },
+      ipAddress: clientIp(req),
+    });
+
+    res.status(201).json({ ok: true, data: record });
+  })
+);
+
 // Approve / lock / disburse a payroll run
 router.patch(
   "/:id/status",

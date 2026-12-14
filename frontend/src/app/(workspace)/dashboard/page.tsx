@@ -10,6 +10,7 @@ import { KpiCards } from "@/components/dashboard/kpi-cards";
 import { AttendanceSnapshot } from "@/components/dashboard/attendance-snapshot";
 import { QuickAccess } from "@/components/dashboard/quick-access";
 import { PendingApprovals } from "@/components/dashboard/pending-approvals";
+import { BackdatedPayslipModal } from "@/components/payroll/backdated-payslip-modal";
 import { SETUP_STEPS } from "@/lib/data";
 import { useUser } from "@/lib/user-context";
 import { todayLabel } from "@/lib/format";
@@ -18,6 +19,7 @@ import type { DashboardSummary } from "@/lib/types";
 
 export default function DashboardPage() {
   const [setupOpen, setSetupOpen] = React.useState(true);
+  const [backdatedOpen, setBackdatedOpen] = React.useState(false);
   const { profile, loading } = useUser();
   const [summary, setSummary] = React.useState<DashboardSummary | null>(null);
   const doneCount = SETUP_STEPS.filter((s) => s.done).length;
@@ -126,10 +128,15 @@ export default function DashboardPage() {
       </Card>
 
       {/* Quick access */}
-      <QuickAccess />
+      <QuickAccess onBackdatedPayslip={() => setBackdatedOpen(true)} />
 
       {/* Approvals */}
       <PendingApprovals />
+
+      <BackdatedPayslipModal
+        open={backdatedOpen}
+        onOpenChange={setBackdatedOpen}
+      />
     </div>
   );
 }

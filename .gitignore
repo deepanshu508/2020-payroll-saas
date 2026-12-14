@@ -26,3 +26,6 @@ npm-debug.log*
 .DS_Store
 *.pem
 .vercel
+
+# Local Netlify folder
+.netlify

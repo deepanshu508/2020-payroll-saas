@@ -197,6 +197,7 @@ export interface PayslipEarnings {
   conveyance: number;
   medicalAllowance: number;
   otherAllowance: number;
+  bonus?: number;
   grossEarnings: number;
 }
 
@@ -206,6 +207,8 @@ export interface PayslipDeductions {
   pt: number;
   tds: number;
   lop: number;
+  other?: number;
+  employerPf?: number;
   totalDeductions: number;
 }
 

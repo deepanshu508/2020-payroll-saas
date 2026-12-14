@@ -328,8 +328,8 @@ model Expense {
 model Payslip {
   id              String   @id @default(cuid())
   tenantId        String
-  payrollRunId    String
-  employeeId      String
+  payrollRunId    String?
+  employeeId      String?
   employeeCode    String
   name            String
   department      String
@@ -349,20 +349,26 @@ model Payslip {
   conveyance      Float    @default(0)
   medicalAllowance Float   @default(0)
   otherAllowance  Float    @default(0)
+  bonus           Float    @default(0)
   grossEarnings   Float    @default(0)
   epf             Float    @default(0)
+  employerPf      Float    @default(0)
   esic            Float    @default(0)
   pt              Float    @default(0)
   tds             Float    @default(0)
   lopDeduction    Float    @default(0)
+  otherDeductions Float    @default(0)
   totalDeductions Float    @default(0)
   netPay          Float    @default(0)
   status          String   @default("Generated")
+  isBackdated     Boolean  @default(false)
+  month           String?
+  paymentDate     DateTime?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
-  payrollRun PayrollRun @relation(fields: [payrollRunId], references: [id], onDelete: Cascade)
-  employee   Employee   @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  payrollRun PayrollRun? @relation(fields: [payrollRunId], references: [id], onDelete: Cascade)
+  employee   Employee?   @relation(fields: [employeeId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, payrollRunId, employeeId])
   @@index([tenantId])
