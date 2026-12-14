@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { AuthDashboardLink } from "@/components/auth-dashboard-link";
 import {
   Dialog,
   DialogContent,
@@ -123,9 +124,9 @@ function Navbar() {
           >
             Sign In
           </Link>
-          <Link href="/dashboard" className={btnPrimarySm}>
+          <AuthDashboardLink className={btnPrimarySm}>
             Start Free
-          </Link>
+          </AuthDashboardLink>
         </div>
       </div>
     </header>
@@ -186,13 +187,13 @@ function Hero({ onBookDemo }: { onBookDemo: () => void }) {
           transition={{ duration: 0.55, delay: 0.15 }}
           className="mt-7 flex flex-wrap items-center justify-center gap-3"
         >
-          <Link href="/dashboard" className={btnPrimary}>
+          <AuthDashboardLink className={btnPrimary}>
             Start Free — Launch Dashboard
             <ArrowRight
               className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1"
               strokeWidth={1.5}
             />
-          </Link>
+          </AuthDashboardLink>
           <button onClick={onBookDemo} className={btnSecondary}>
             <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#EFF6FF] text-[#2563EB]">
               <CalendarDays className="h-3.5 w-3.5" strokeWidth={1.5} />
@@ -1100,13 +1101,13 @@ function PayrollEstimator() {
               </span>
             </div>
 
-            <Link href="/dashboard" className={cn(btnPrimary, "mt-4 w-full")}>
+            <AuthDashboardLink className={cn(btnPrimary, "mt-4 w-full")}>
               Run This in Live App
               <ArrowRight
                 className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1"
                 strokeWidth={1.5}
               />
-            </Link>
+            </AuthDashboardLink>
           </div>
         </div>
       </div>
@@ -1244,8 +1245,7 @@ function Pricing() {
                 ))}
               </ul>
 
-              <Link
-                href="/dashboard"
+              <AuthDashboardLink
                 className={cn(
                   p.featured
                     ? btnPrimary
@@ -1254,7 +1254,7 @@ function Pricing() {
                 )}
               >
                 {p.cta}
-              </Link>
+              </AuthDashboardLink>
             </div>
           ))}
         </div>
