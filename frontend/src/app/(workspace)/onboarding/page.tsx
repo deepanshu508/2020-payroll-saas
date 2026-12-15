@@ -222,6 +222,7 @@ const SAMPLE_ROWS: ParsedRow[] = [
 const EMPTY_FORM = {
   fullName: "",
   email: "",
+  employeeCode: "",
   phone: "",
   department: "",
   designation: "",
@@ -577,6 +578,9 @@ export default function OnboardingPage() {
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Field label="Full name">
                     <Input value={form.fullName} onChange={(e) => setFormField("fullName", e.target.value)} placeholder="e.g. Aditi Kapoor" />
+                  </Field>
+                  <Field label="Employee Code (optional)">
+                    <Input value={form.employeeCode} onChange={(e) => setFormField("employeeCode", e.target.value)} placeholder="e.g., 392 or EMP-001 (leave blank to auto-generate)" />
                   </Field>
                   <Field label="Work email (optional)">
                     <Input type="email" value={form.email} onChange={(e) => setFormField("email", e.target.value)} placeholder="auto-generated if blank" />

@@ -80,6 +80,7 @@ export function EditEmployeeDialog({
 }) {
   const [firstName, setFirstName] = React.useState("");
   const [lastName, setLastName] = React.useState("");
+  const [employeeCode, setEmployeeCode] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [phone, setPhone] = React.useState("");
   const [department, setDepartment] = React.useState("");
@@ -99,6 +100,7 @@ export function EditEmployeeDialog({
     if (!employee) return;
     setFirstName(employee.firstName);
     setLastName(employee.lastName);
+    setEmployeeCode(employee.employeeCode);
     setEmail(employee.email);
     setPhone(employee.phone);
     setDepartment(employee.department);
@@ -132,6 +134,7 @@ export function EditEmployeeDialog({
         body: JSON.stringify({
           firstName,
           lastName,
+          employeeCode,
           email,
           phone,
           department,
@@ -180,6 +183,14 @@ export function EditEmployeeDialog({
               <div className="space-y-1">
                 <Label>Last name</Label>
                 <Input value={lastName} onChange={(e) => setLastName(e.target.value)} />
+              </div>
+              <div className="space-y-1">
+                <Label>Employee Code</Label>
+                <Input
+                  value={employeeCode}
+                  onChange={(e) => setEmployeeCode(e.target.value)}
+                  placeholder="e.g., 392 or EMP-001"
+                />
               </div>
               <div className="space-y-1">
                 <Label>Email</Label>

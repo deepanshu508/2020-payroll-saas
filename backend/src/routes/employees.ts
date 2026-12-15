@@ -303,9 +303,23 @@ const updateSchema = z.object({
   ifsc: z.string().optional(),
   pan: z.string().optional(),
   uan: z.string().optional(),
+  employeeCode: z.string().optional(),
   ctc: z.coerce.number().positive("CTC must be positive").optional(),
   pfEnabled: z.boolean().optional(),
 });
+
+// Reject a manual employee code that is already used by another employee in
+// the same tenant (trimmed, case-sensitive, exact match on the unique key).
+async function assertCodeAvailable(tenantId: string, code: string, excludeId?: string) {
+  const clash = await prisma.employee.findFirst({
+    where: {
+      tenantId,
+      employeeCode: code,
+      ...(excludeId ? { id: { not: excludeId } } : {}),
+    },
+  });
+  if (clash) throw new HttpError(400, "Employee code already exists");
+}
 
 // ---------------------------- Routes ----------------------------
 
@@ -517,7 +531,11 @@ router.post(
 
     const { prefix, max } = await codeInfo(tenantId);
     const seq = max + 1;
-    const code = row.employeeCode || `${prefix}${String(seq).padStart(4, "0")}`;
+    const manualCode = (row.employeeCode || "").trim();
+    if (manualCode) {
+      await assertCodeAvailable(tenantId, manualCode);
+    }
+    const code = manualCode || `${prefix}${String(seq).padStart(4, "0")}`;
     const email = row.email || buildEmail(row.fullName, seq, tenant?.domain);
     const { firstName, lastName } = splitName(row.fullName);
     const components = await getActiveSalaryStructureComponents(tenantId);
@@ -718,6 +736,13 @@ router.patch(
     if (data.phone !== undefined) profile.phone = data.phone;
     if (data.department !== undefined) profile.department = data.department;
     if (data.designation !== undefined) profile.designation = data.designation;
+    if (data.employeeCode !== undefined) {
+      const code = data.employeeCode.trim();
+      if (code && code !== existing.employeeCode) {
+        await assertCodeAvailable(tenantId, code, existing.id);
+        profile.employeeCode = code;
+      }
+    }
     if (data.status !== undefined) profile.status = data.status;
     if (data.joiningDate !== undefined) profile.dateOfJoining = new Date(data.joiningDate);
     if (data.pan !== undefined) profile.pan = data.pan;
