@@ -13,6 +13,7 @@ import {
   Clock,
   ScrollText,
   FileClock,
+  FileSignature,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -27,6 +28,7 @@ const ACTIONS: {
   { label: "Add Employee", href: "/people", icon: UserPlus },
   { label: "Generate Payslips", href: "/payroll", icon: FileText },
   { label: "Generate Offer Letter", href: "/offer-letter", icon: ScrollText },
+  { label: "Generate Relieving Letter", href: "/relieving-letter", icon: FileSignature },
   { label: "Backdated Payslip", icon: FileClock },
   { label: "PF/ESIC Challans", href: "/statutory", icon: Landmark },
   { label: "Expense Claims", href: "/expenses", icon: Receipt },

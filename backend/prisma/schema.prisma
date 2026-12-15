@@ -44,6 +44,7 @@ model Tenant {
   attendanceRecords AttendanceRecord[]
   monthlyAttendanceSummaries MonthlyAttendanceSummary[]
   offerLetters OfferLetter[]
+  relievingLetters RelievingLetter[]
 }
 
 model User {
@@ -414,6 +415,31 @@ model OfferLetter {
   annexure       String   @default("[]") // JSON array of {head, monthly, annual}
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([tenantId, createdAt])
+}
+
+// Generated relieving letters (history log) for "Generate Relieving Letter".
+model RelievingLetter {
+  id                String  @id @default(cuid())
+  tenantId          String
+  employeeId        String?
+  employeeCode      String
+  employeeName      String
+  designation       String
+  department        String
+  location          String
+  issueDate         String // DD.MM.YYYY
+  dateOfJoining     String // DD.MM.YYYY
+  resignationDate   String // DD.MM.YYYY
+  lastWorkingDay    String // DD.MM.YYYY
+  includeExperience Boolean @default(false)
+  letterNumber      String
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 

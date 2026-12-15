@@ -12,7 +12,7 @@ import {
   getSortedRowModel,
   useReactTable,
 } from "@tanstack/react-table";
-import { Search, Plus, Upload, ChevronDown, ChevronUp, ChevronsUpDown, Pencil, Trash2, Loader2, FileText } from "lucide-react";
+import { Search, Plus, Upload, ChevronDown, ChevronUp, ChevronsUpDown, Pencil, Trash2, Loader2, FileText, FileSignature } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -364,6 +364,10 @@ export default function PeoplePage() {
             <Button variant="outline" onClick={() => router.push("/offer-letter")}>
               <FileText className="h-4 w-4" strokeWidth={1.5} />
               Generate Offer Letter
+            </Button>
+            <Button variant="outline" onClick={() => router.push("/relieving-letter")}>
+              <FileSignature className="h-4 w-4" strokeWidth={1.5} />
+              Generate Relieving Letter
             </Button>
             <Button variant="outline" onClick={() => setImportOpen(true)}>
               <Upload className="h-4 w-4" strokeWidth={1.5} />

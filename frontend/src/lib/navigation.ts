@@ -17,6 +17,7 @@ import {
   CreditCard,
   Settings,
   ScrollText,
+  FileSignature,
 } from "lucide-react";
 
 export interface NavItem {
@@ -40,6 +41,8 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { title: "Onboarding", href: "/onboarding", icon: UserPlus },
       { title: "People", href: "/people", icon: Users },
+      { title: "Offer Letter", href: "/offer-letter", icon: ScrollText },
+      { title: "Relieving Letter", href: "/relieving-letter", icon: FileSignature },
       { title: "Company Profile", href: "/company", icon: Building2 },
       { title: "My Profile", href: "/my-profile", icon: User },
     ],
