@@ -3,10 +3,18 @@
 import * as React from "react";
 import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import { Download, Save, Loader2 } from "lucide-react";
+import { Download, Save, Loader2, RefreshCw, FileText } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -54,6 +62,24 @@ function toDotDate(iso?: string): string {
   return `${d}.${m}.${y}`;
 }
 
+function dotToIso(dot?: string): string {
+  if (!dot) return "";
+  const m = dot.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+  if (m) return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  return dot.slice(0, 10);
+}
+
+function toPfMode(value?: string): "with" | "without" {
+  return value === "without" ? "without" : "with";
+}
+
+function formatSavedAt(iso?: string): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "—";
+  return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+}
+
 interface PageState {
   employeeId: string | null;
   employeeCode: string;
@@ -86,6 +112,8 @@ function OfferLetterGenerator() {
   const [salutationTouched, setSalutationTouched] = React.useState(false);
   const [downloading, setDownloading] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
+  const [savedLetters, setSavedLetters] = React.useState<any[]>([]);
+  const [loadingSaved, setLoadingSaved] = React.useState(false);
 
   const set = <K extends keyof PageState>(key: K, value: PageState[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
@@ -102,6 +130,22 @@ function OfferLetterGenerator() {
       mounted = false;
     };
   }, []);
+
+  const loadSaved = React.useCallback(async () => {
+    setLoadingSaved(true);
+    try {
+      const res = await apiFetch<{ data: any[] }>("/api/offer-letters");
+      setSavedLetters(res.data ?? []);
+    } catch {
+      // keep the previous list on transient failures
+    } finally {
+      setLoadingSaved(false);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    loadSaved();
+  }, [loadSaved]);
 
   // Pre-fill from ?employeeId= query param (per-row "Offer Letter" action).
   React.useEffect(() => {
@@ -143,6 +187,76 @@ function OfferLetterGenerator() {
   const handleEmployeeSelect = (id: string) => {
     const emp = employees.find((e) => e.id === id);
     if (emp) applyEmployee(emp);
+  };
+
+  const applySaved = (r: any) => {
+    const pfMode = toPfMode(r.pfMode);
+    const monthly = Number(r.monthlyCtc) || 0;
+    const annexure =
+      Array.isArray(r.annexure) && r.annexure.length > 0
+        ? r.annexure.map((a: any) => ({
+            head: a.head,
+            monthly: Number(a.monthly) || 0,
+            annual: Number(a.annual) || 0,
+            editable: true,
+          }))
+        : computeAnnexure(monthly, pfMode);
+    setForm((f) => ({
+      ...f,
+      employeeId: r.employeeId ?? null,
+      employeeCode: r.employeeCode ?? "",
+      employeeName: r.employeeName ?? "",
+      salutation: r.salutation ?? "",
+      location: r.location ?? f.location,
+      offerDate: dotToIso(r.offerDate) || f.offerDate,
+      doj: dotToIso(r.doj) ?? "",
+      clientName: r.clientName ?? f.clientName,
+      designation: r.designation ?? "",
+      grade: r.grade ?? "S1",
+      monthlyCtc: monthly,
+      pfMode,
+      signatoryName: r.signatoryName ?? f.signatoryName,
+      signatoryTitle: r.signatoryTitle ?? f.signatoryTitle,
+      annexure,
+    }));
+    setSalutationTouched(false);
+  };
+
+  const downloadSaved = async (r: any) => {
+    const pfMode = toPfMode(r.pfMode);
+    const monthly = Number(r.monthlyCtc) || 0;
+    const annexure =
+      Array.isArray(r.annexure) && r.annexure.length > 0
+        ? r.annexure.map((a: any) => ({
+            head: a.head,
+            monthly: Number(a.monthly) || 0,
+            annual: Number(a.annual) || 0,
+            editable: true,
+          }))
+        : computeAnnexure(monthly, pfMode);
+    const formForPdf: OfferLetterForm = {
+      employeeId: r.employeeId ?? null,
+      employeeCode: r.employeeCode ?? "",
+      employeeName: r.employeeName ?? "",
+      salutation: r.salutation ?? "",
+      location: r.location ?? "",
+      offerDate: r.offerDate ?? "",
+      doj: r.doj ?? "",
+      clientName: r.clientName ?? "",
+      designation: r.designation ?? "",
+      grade: r.grade ?? "",
+      monthlyCtc: monthly,
+      pfMode,
+      signatoryName: r.signatoryName ?? SIGNATORY.name,
+      signatoryTitle: r.signatoryTitle ?? SIGNATORY.title,
+      annexure,
+    };
+    try {
+      await downloadOfferLetterPdf(formForPdf);
+      toast("Offer letter PDF downloaded");
+    } catch (e: any) {
+      toast(e?.message ?? "PDF generation failed", "error");
+    }
   };
 
   const handleNameChange = (value: string) => {
@@ -199,6 +313,46 @@ function OfferLetterGenerator() {
     annexure: form.annexure,
   });
 
+  const buildSavePayload = () => {
+    const rows = form.annexure;
+    const basic = rows.find((r) => r.head === "Basic")?.monthly ?? 0;
+    const hra = rows.find((r) => r.head === "HRA")?.monthly ?? 0;
+    const statutoryBonus = rows.find((r) => r.head === "Statutory Bonus")?.monthly ?? 0;
+    const specialAllowance = rows.find((r) => r.head === "Special Allowance")?.monthly ?? 0;
+    const employeePf = rows.find((r) => r.head === "Employee Provident Fund")?.monthly ?? 0;
+    const employerPf = rows.find((r) => r.head === "Employer Provident Fund")?.monthly ?? 0;
+    const grossSalary = basic + hra + specialAllowance;
+    const netInHand = grossSalary - employeePf;
+    return {
+      employeeId: form.employeeId,
+      employeeCode: form.employeeCode,
+      employeeName: form.employeeName,
+      salutationName: form.salutation,
+      location: form.location,
+      offerDate: toDotDate(form.offerDate),
+      dateOfJoining: toDotDate(form.doj),
+      clientCompanyName: form.clientName,
+      designation: form.designation,
+      grade: form.grade,
+      monthlyCtc: form.monthlyCtc,
+      ctcInWords: ctcInWords(form.monthlyCtc),
+      pfMode: form.pfMode === "with" ? "WITH_PF" : "WITHOUT_PF",
+      signatoryName: form.signatoryName,
+      signatoryTitle: form.signatoryTitle,
+      annexure: rows,
+      breakup: {
+        basic,
+        hra,
+        statutoryBonus,
+        specialAllowance,
+        employeePf,
+        employerPf,
+        grossSalary,
+        netInHand,
+      },
+    };
+  };
+
   const handleDownload = async () => {
     setDownloading(true);
     try {
@@ -214,12 +368,12 @@ function OfferLetterGenerator() {
   const handleSave = async () => {
     setSaving(true);
     try {
-      const payload = buildPayload();
-      await apiFetch("/api/offer-letters/generate-pdf", {
+      await apiFetch("/api/offer-letters", {
         method: "POST",
-        body: JSON.stringify({ ...payload, ctcInWords: ctcInWords(form.monthlyCtc) }),
+        body: JSON.stringify(buildSavePayload()),
       });
-      toast("Offer letter saved to record");
+      toast("Offer Letter saved to record successfully");
+      await loadSaved();
     } catch (e: any) {
       toast(e?.message ?? "Save failed", "error");
     } finally {
@@ -242,7 +396,7 @@ function OfferLetterGenerator() {
           <>
             <Button variant="outline" onClick={handleSave} disabled={saving}>
               {saving ? <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} /> : <Save className="h-4 w-4" strokeWidth={1.5} />}
-              Save to Record
+              {saving ? "Saving..." : "Save to Record"}
             </Button>
             <Button onClick={handleDownload} disabled={downloading}>
               {downloading ? <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} /> : <Download className="h-4 w-4" strokeWidth={1.5} />}
@@ -399,6 +553,79 @@ function OfferLetterGenerator() {
             <PreviewDocument payload={payload} />
           </div>
         </div>
+      </div>
+
+      {/* ============ Saved Offer Letters ============ */}
+      <div className="mt-8">
+        <Card>
+          <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-[13px]">Saved Offer Letters</CardTitle>
+            <Button variant="ghost" size="sm" onClick={loadSaved} disabled={loadingSaved}>
+              <RefreshCw className={`h-3.5 w-3.5 ${loadingSaved ? "animate-spin" : ""}`} strokeWidth={1.5} />
+              Refresh
+            </Button>
+          </CardHeader>
+          <CardContent className="p-0">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Employee Code</TableHead>
+                  <TableHead>Employee Name</TableHead>
+                  <TableHead>Designation</TableHead>
+                  <TableHead className="text-right">Monthly CTC</TableHead>
+                  <TableHead>PF</TableHead>
+                  <TableHead>Offer Date</TableHead>
+                  <TableHead>DOJ</TableHead>
+                  <TableHead>Saved On</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {loadingSaved ? (
+                  <TableRow>
+                    <TableCell colSpan={9} className="h-24 text-center text-muted-foreground">
+                      <Loader2 className="mx-auto h-4 w-4 animate-spin" strokeWidth={1.5} />
+                    </TableCell>
+                  </TableRow>
+                ) : savedLetters.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={9} className="h-24 text-center text-muted-foreground">
+                      No offer letters saved yet.
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  savedLetters.map((r) => (
+                    <TableRow key={r.id}>
+                      <TableCell className="font-medium">{r.employeeCode || "—"}</TableCell>
+                      <TableCell>{r.employeeName || "—"}</TableCell>
+                      <TableCell>{r.designation || "—"}</TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        ₹{formatMonthlyCtc(Number(r.monthlyCtc) || 0)}/-
+                      </TableCell>
+                      <TableCell>{toPfMode(r.pfMode) === "with" ? "With PF" : "Without PF"}</TableCell>
+                      <TableCell>{r.offerDate || "—"}</TableCell>
+                      <TableCell>{r.doj || "—"}</TableCell>
+                      <TableCell className="text-[12px] text-muted-foreground">
+                        {formatSavedAt(r.createdAt)}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex items-center justify-end gap-1">
+                          <Button variant="ghost" size="sm" onClick={() => applySaved(r)}>
+                            Load
+                          </Button>
+                          <Button variant="ghost" size="sm" onClick={() => downloadSaved(r)}>
+                            <FileText className="h-3.5 w-3.5" strokeWidth={1.5} />
+                            PDF
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
       </div>
     </div>
   );
