@@ -1,5 +1,6 @@
 import { jsPDF } from "jspdf";
 import { LOGO_DATA_URI } from "./payslip-assets";
+import { SIGNATORY, generateSignatureDataUri } from "./offer-letter";
 
 export interface RelievingLetterForm {
   employeeId: string | null;
@@ -57,10 +58,12 @@ export function relievingParagraphs(form: RelievingLetterForm): string[] {
   const dept = form.department || "the department";
   const doj = form.dateOfJoining || "the date of joining";
   const lwd = form.lastWorkingDay || "the last working day";
-  const res = form.resignationDate || "your resignation";
+  const resignationRef = form.resignationDate
+    ? `This is with reference to your resignation dated ${form.resignationDate}, which has been accepted by the management.`
+    : `This is with reference to your resignation, which has been accepted by the management.`;
 
   const paragraphs: string[] = [
-    `This is with reference to your resignation dated ${res}, which has been accepted by the management. We hereby confirm that you have been relieved from your duties and responsibilities with ${BRAND_NAME} with effect from the closing hours of ${lwd}.`,
+    `${resignationRef} We hereby confirm that you have been relieved from your duties and responsibilities with ${BRAND_NAME} with effect from the closing hours of ${lwd}.`,
     `You were associated with us from ${doj} to ${lwd}, during which period you held the position of "${d}" in the "${dept}" department. During your tenure, you made valuable contributions to the growth of the organization.`,
   ];
 
@@ -185,17 +188,24 @@ export async function generateRelievingLetterPdf(
   doc.setFontSize(11);
   doc.setTextColor(INK[0], INK[1], INK[2]);
   doc.text(`For ${BRAND_NAME},`, MARGIN, y);
-  y += 40;
-  doc.setDrawColor(INK[0], INK[1], INK[2]);
-  doc.setLineWidth(0.6);
-  doc.line(MARGIN, y, MARGIN + 150, y);
-  y += 14;
-  doc.text("HR Department", MARGIN, y);
-  y += 12;
+  y += 16;
+
+  const sigDataUri = generateSignatureDataUri();
+  if (sigDataUri) {
+    doc.addImage(sigDataUri, "PNG", MARGIN, y, 130, 45);
+    y += 48;
+  } else {
+    y += 12;
+  }
+  setFont(doc, "bold");
+  doc.setFontSize(10.5);
+  doc.setTextColor(INK[0], INK[1], INK[2]);
+  doc.text(SIGNATORY.name, MARGIN, y);
+  y += 13;
   setFont(doc, "normal");
   doc.setFontSize(9.5);
   doc.setTextColor(SLATE[0], SLATE[1], SLATE[2]);
-  doc.text("Authorized Signatory", MARGIN, y);
+  doc.text(SIGNATORY.title, MARGIN, y);
 
   const dataUri = doc.output("datauristring") as unknown as string;
   const base64 = dataUri.split(",")[1] ?? "";

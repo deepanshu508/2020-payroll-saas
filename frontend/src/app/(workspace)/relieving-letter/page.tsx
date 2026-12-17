@@ -38,6 +38,7 @@ import {
   BRAND_NAME,
   downloadRelievingLetterPdf,
 } from "@/lib/relieving-letter";
+import { SIGNATORY } from "@/lib/offer-letter";
 
 export default function RelievingLetterPage() {
   return (
@@ -543,11 +544,30 @@ function PreviewDocument({ payload }: { payload: RelievingLetterForm }) {
         {/* Signatory block */}
         <div className="mt-8 border-t border-slate-100 pt-4">
           <div className="font-bold">For {BRAND_NAME},</div>
-          <div className="mt-10 h-8 w-48 border-b border-slate-300" />
-          <div className="font-bold">HR Department</div>
-          <div className="text-[12px] text-muted-foreground">Authorized Signatory</div>
+          <SignatureGraphic />
+          <div className="font-bold">{SIGNATORY.name}</div>
+          <div className="text-[12px] text-muted-foreground">{SIGNATORY.title}</div>
         </div>
       </div>
     </div>
+  );
+}
+
+function SignatureGraphic() {
+  return (
+    <svg width="150" height="54" viewBox="0 0 150 54" aria-label="Rahul Nishad signature">
+      <text
+        x="4"
+        y="40"
+        fontFamily='"Segoe Script", "Brush Script MT", "Snell Roundhand", cursive'
+        fontStyle="italic"
+        fontWeight="600"
+        fontSize="34"
+        fill="#1E3A8A"
+      >
+        Rahul
+      </text>
+      <path d="M4 46 C 38 52, 86 44, 146 50" fill="none" stroke="#1E3A8A" strokeWidth="1.5" />
+    </svg>
   );
 }

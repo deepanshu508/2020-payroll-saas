@@ -338,7 +338,7 @@ function writeClauses(doc: jsPDF, form: OfferLetterForm, startY: number): number
 }
 
 // Cursive signature PNG (canvas) for embedding in jsPDF.
-function generateSignatureDataUri(): string | null {
+export function generateSignatureDataUri(): string | null {
   if (typeof document === "undefined") return null;
   try {
     const canvas = document.createElement("canvas");
